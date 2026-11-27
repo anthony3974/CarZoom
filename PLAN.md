@@ -1,6 +1,6 @@
 # car-game PLAN
 
-Status: **APPROVED with changes, 2026-11-27.** Phase 1: **car 5/5 and street-lamp fix accepted; waiting for your playtest** of the brake-light fix and the driving preview. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
+Status: **APPROVED with changes, 2026-11-27.** Phase 1: **PC playtest good 2026-11-27; not yet formally signed off.** Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
 
 ## 0. Machine report
 
@@ -130,7 +130,7 @@ Target: an original compact sport sedan, not any real model. The parameter file 
 - Brightness swing per passing lamp, chase clip: left barrier 127% to 17%, near road 91% to 46%. Cockpit left barrier 111% to 15%.
 - Trade-off: little sense of passing lamps on the road; the ribbons are a stylised effect.
 
-**After iter14, 2026-11-27: NOT yet run in Unity or rendered** (kept off the CPU at your request). Runtime C# type-checked with Unity's compiler; shaders only reviewed by hand.
+**After iter14, 2026-11-27** (committed before it had been run in Unity; playtested afterwards, see below):
 - Reported: brake lights of the cars further ahead and to the left strobe on the road.
 - Likely cause: a thin tail lamp in the single-sample, half-resolution planar reflection flashes as it crosses pixel rows, and it can slip between the vertical blur samples.
 - Fix: the planar reflection is drawn with 4 samples per pixel, then resolved; at speed it is read at a mip level at least as coarse as the sample spacing.
@@ -139,6 +139,16 @@ Target: an original compact sport sedan, not any real model. The parameter file 
 - Phone APK is still the iter12 build: no driving preview or these fixes until rebuilt.
 
 **Playtest:** open `CarGame`, open `Assets/_Game/Scenes/Turntable_Night.unity`, press Play.
+
+**PC playtest 2026-11-27:** good. Flashing lights judged about 95% fixed and accepted for now; you expect driving faster to cover the rest (**untested**). No script or shader errors found in the editor log.
+
+### Next session
+1. Phase 1 sign-off: yes or no. Still unrecorded: whether the 5/5 covers all six score categories, and the mirror and zebra-stripe checks.
+2. Remaining light flashing (about 5%): recheck once speed can be changed. `DriveLoop` and `Clip` are fixed at 128 km/h, and the shader fix is already at full strength there, so extra speed may not help by itself. Next lever: temporal anti-aliasing on PC (planned, not enabled).
+3. Phone: rebuild the APK (still iter12) and measure frame rate while driving.
+4. PC: measure frame rate with the driving preview (4-sample reflection, repeated scenery).
+5. Phase 2 carries over: set `_RoadTravel` from the car's real speed; moving paint reflections (passing-light shader).
+6. Optional: darken look A toward the reference (43% / 52% near-black against 60-70%).
 
 Known limits:
 - Command-line renders before iter07 (including the iter05 set) had no post processing: a bug, now fixed and checked.
