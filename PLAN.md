@@ -1,0 +1,437 @@
+# car-game PLAN
+
+Status: **APPROVED with changes, 2026-11-27.** Phase 1: **car 5/5 and street-lamp fix accepted; waiting for your playtest** of the brake-light fix and the driving preview. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
+
+## 0. Machine report
+
+| Item | Found | Verdict |
+|---|---|---|
+| OS | Fedora 45 Workstation, kernel 7.3.4, X11 + i3 | OK |
+| CPU / RAM | Ryzen 7 7700X (16 threads) / 30 GiB + 31 GiB swap | OK |
+| GPU | RX 9070 XT 16 GB, `amdgpu`, Mesa 26.2.7 | OK |
+| Vulkan | RADV, device API 1.4.354. Loader warns RADV is "not a conformant implementation" for this setup | OK, watch for driver bugs |
+| Display | 3840x2160 @ 180 Hz (primary) | Sets the PC target |
+| Unity Hub | 4.0.2 | OK |
+| Unity Editor | 6000.0.85f1 (Android, SDK/NDK r27c, JDK 17, Linux IL2CPP) | **Chosen.** Past standard support since 2026-10-16 |
+| Blender | 5.3.0 (Fedora RPM), Python 3.15.2, numpy 2.5.5, FBX + glTF export | Works with workaround below |
+| Android | Unity bundles platforms 34–37.0 and build-tools 36; earlier Unity APKs exist on disk. System adb 37.0.0 | OK, use Unity's bundled SDK |
+| Phone | Samsung Galaxy S23 Ultra (SM-S918W), Android 17. Visible to adb | OK. Install with `adb install --user 0` |
+| Disk | `/` 549 GB free (NVMe); `/mnt/nvmewd` 1.1 TB free | OK |
+| Tools present | git 2.56.1, git-lfs 3.7.1, ffmpeg, sox, MangoHud | OK |
+| Tools missing | Optional: Audacity, RenderDoc, nvtop, scrcpy | Ask before installing |
+
+### Headless Blender (tested with the default cube at 256 px)
+
+| Command | Result |
+|---|---|
+| `blender -b` + EEVEE, default backend | **Segfault** in `libSPIRV-Tools-opt` during shader compile |
+| `--gpu-backend vulkan` + EEVEE | **Segfault**, same place |
+| `--gpu-backend opengl` + EEVEE | Renders, with and without a display |
+| Cycles, CPU | Renders |
+| Cycles GPU device query | **Segfault** in `hipGetDeviceCount` (HIP works from plain Python) |
+
+Standard invocation: `blender -b --factory-startup --gpu-backend opengl --python-exit-code 1 -P script.py -- args`.
+Fallback if a real car scene still crashes: official blender.org build (ask first).
+
+## 1. Goal, non-goals, rendering decisions
+
+**Goal:** a personal traffic-dodging arcade racer. Night, wet-looking road, hot lamp glow, high speed. Chase camera (Traffic Racer style) and cockpit camera, both from the start. One Unity URP project, builds for Linux PC and a Galaxy S23 Ultra. Score runs first.
+
+**Non-goals**
+- No publishing of any kind. **Never put this APK in `~/APKs/`** and never run "release it" for it: `~/fdroid/release.sh` uploads that whole folder to fdroid.tonycad.com. Install with `adb install` only.
+- No HDRP, no sim physics, no rain particles, no multiplayer, no open world.
+- No real car models in the test car; no downloaded car models.
+- No traffic interiors: traffic is exterior only and low detail.
+- No sunset until it is designed together, after night works.
+- No real-time ray tracing, on either platform.
+- No showroom-quality close-ups.
+
+**Visual reference:** [VISUAL_TARGET.md](VISUAL_TARGET.md). Anything it tags **[unsure]** is unconfirmed and is not built.
+
+**Look**
+- Night is the baseline.
+- Grades are selectable presets (colour lookup LUT + vignette + interior accent colour). **Chosen 2026-11-27: A**, the default; B and C stay selectable:
+  - A: warm yellow + magenta
+  - B: dark wet brown
+  - C: teal-green with only red saturated
+
+**Rendering decisions**
+- Lamps and tail lamps: emissive materials + bloom; additive glow quads for halos, headlight pools and tail spill.
+- Baked lighting. **No real-time lights per car.**
+- Wet gloss: smoothness + fresnel on both devices. PC adds the planar road reflection (earlier decision); phone adds streak quads.
+- Screen-space reflections: **verified absent.** The installed URP 17.0.4 (Unity 6000.0.85f1) has no SSR code or renderer feature. An optional PC tier would need a custom or open-source effect. Unity [aims to ship SSR in 6.7](https://discussions.unity.com/t/preview-of-screen-space-reflections-for-urp/1721494).
+- Mirrors: live render textures. Phone 128–256 px at 15–30 fps; full quality on PC.
+- Motion smear: real motion blur on PC only; edge-only or velocity-stretched effects on the phone.
+- HDRP is in maintenance mode ([maintained, no new features planned](https://discussions.unity.com/t/render-pipelines-strategy-for-2026/1710004)) and Unity is moving toward URP as the single pipeline.
+- Revisit real-time ray tracing only if URP gets official support.
+
+**Unity version:** 6000.0.85f1. Do not install 6.3. [6.0 LTS standard support ended in October 2026](https://unity.com/releases/unity-6/support); accepted for a personal project.
+
+## 2. Plausibility meter
+
+Percentage = chance of meeting the stated bar with this plan. Revised for two cameras and a hero interior.
+
+| Area | Bar | Was | Now | Reason for change |
+|---|---|---|---|---|
+| Gameplay core | Fun, stable lane-dodging with score, in both cameras | 95 | 90 | A second camera needs its own speed cues, steering feel and blind-spot tuning |
+| Night look, PC | Reads close to the visual target. Not parity with modded Assetto Corsa | 70 | 75 | Night only, and the target rests on emissive, bloom and grading, which URP does well |
+| Same look, Android | Side by side, hard to tell apart | 40 | 45 | One emissive, glow and LUT path serves both devices; mirrors and reflections still trail |
+| Procedural car exterior | Believable, attractive original car in motion (traffic alone about 80) | 55 | 55 | Unchanged: scope does not touch it, and night renders are not yet signed off |
+| Hero cockpit | Convincing from the driver's eye at night | — | 40 | New: always on screen at arm's length; scripts give clean shapes, not material detail |
+| Showroom close-ups | Holds up filling a 4K screen | 10 | 10 | Unchanged: the cockpit has its own row |
+| Engine sound | Convincing loops from a clean source | 60 | 60 | Unchanged: not affected |
+| Android performance | 60 fps held for 10 minutes, both cameras | 85 | 75 | Interior near the camera, three mirror renders, wider view and glow overdraw (120 fps stretch: 45 → 30) |
+
+## 3. Phases
+
+Each phase ends with your sign-off. A failed criterion blocks the next phase.
+
+### Phase 1: test car, interior and both cameras
+
+Target: an original compact sport sedan, not any real model. The parameter file is the source of truth for dimensions and profiles.
+
+**Setup (first step, not a gate)**
+- [x] git-lfs installed (no commits made yet)
+- [x] `git init` in `car-game/`, Unity `.gitignore`, LFS patterns for `.fbx .blend .png .wav .exr`
+- [x] Create URP project on 6000.0.85f1 with `PC` and `Mobile` quality levels
+- [x] Editor opens a URP scene on Vulkan (25 s, 2466 updates, no crash). No soak test
+- [x] Axis test, run on the car itself on every render: scale 1, +Z forward, zero rotations, wheel pivots, readable plate text
+- [x] Script that renders a Unity scene to PNG from the command line (`tools/run.py`)
+- [x] When the phone is plugged in: adb sees it, record details, build and install a test APK (`PhoneBuild`, output in `Builds/`)
+
+**Car and scene**
+- [x] Generator: parameter file → body shell, wheel arches, 4 wheels with tires, windows, tail and head lamp shapes, flat underside
+- [x] `surfcheck.py` with a self-test (clean shape passes, deliberately dented shape fails)
+- [x] FBX + metadata export; Unity import builds the prefab (command-line path tested; in-editor auto-build untested)
+- [x] Hero interior module: dash, steering wheel, digital cluster, inner roof, pillars and doors, three mirrors
+- [x] Camera rig: chase and cockpit
+- [x] Mirror rig with per-device resolution and update rate
+- [x] Night scene matching the visual target: emissive + bloom, glow quads, baked lamp light, no real-time lights
+- [x] Grade presets A, B, C
+- [x] Iterate: generate → surfcheck → render → review → fix. Log each round in `renders/iterNN/`
+
+**Progress 2026-11-27:** 10 logged review rounds of 25 (about 18 passes changed geometry). Automated checks pass; Play mode runs both cameras, all grades and both mirror sizes without errors. Still to do: your sign-off.
+
+**Added 2026-11-27 (iter12):**
+- 10 s passing-lights clip, both cameras (`Clip`, `renders/iter12/clip/`). It re-bakes the reflection probe at the car every frame. The game itself still uses one fixed probe; moving paint reflections in game are the Phase 2 passing-light shader.
+- Phone tier: streak quads, Mobile quality level (it was missing), touch controls (left half: camera, right half: look), frame rate readout.
+- Phone check on the S23 Ultra, about 1 minute per camera: chase and cockpit both 60.0 fps, 1% low 59.3 or better after startup. APK 37 MB, memory about 480 MB. Not a 10 minute thermal test.
+- Fixed: stray road lines at the lane-dash repeat.
+- Play mode check passes (run on iter12).
+
+**Review 2026-11-27:** car scored 5/5 (one overall score). Defect found in the iter12 clip: lights flickering on the road. Fixed in iter13, **awaiting your check**:
+- Cause: fine road ripple fixed to the road changed completely between frames at 128 km/h; small bright reflections also blinked.
+- Fix: `_RoadTravel` (metres per frame) draws road detail out along the road and lengthens and softens the planar streak. 0 leaves stills as they were apart from a few more reflection samples. **Phase 2 must set it from the car's speed.**
+- Measured on the clips, share of road pixels jumping between frames: chase 3.8% to 2.7%, cockpit 0.60% to 0.39%. Part of the rest is real motion.
+
+**iter13 rejected 2026-11-27** (still flickered: street lamps blinking on the road while driving). **iter14 accepted as satisfactory:**
+- Cause: each lamp's reflection crossed the near road as a separate blob, and the baked lamp pools pulsed road and barriers, both about 2.5 times a second.
+- Fix, only while `_RoadTravel` is above 0: lamp heads and halos leave the planar reflection (layer `Lamps`), the road shader draws one steady ribbon per lamp row, and the baked pools are evened out by 85% (`RoadLightAverage`).
+- Brightness swing per passing lamp, chase clip: left barrier 127% to 17%, near road 91% to 46%. Cockpit left barrier 111% to 15%.
+- Trade-off: little sense of passing lamps on the road; the ribbons are a stylised effect.
+
+**After iter14, 2026-11-27: NOT yet run in Unity or rendered** (kept off the CPU at your request). Runtime C# type-checked with Unity's compiler; shaders only reviewed by hand.
+- Reported: brake lights of the cars further ahead and to the left strobe on the road.
+- Likely cause: a thin tail lamp in the single-sample, half-resolution planar reflection flashes as it crosses pixel rows, and it can slip between the vertical blur samples.
+- Fix: the planar reflection is drawn with 4 samples per pixel, then resolved; at speed it is read at a mip level at least as coarse as the sample spacing.
+- Driving preview (`DriveLoop`): in Play mode cars drive on a 420 m looping road, **Space** pauses, **C** camera, **G** look. Added when the night scene starts; the saved scene is unchanged. No steering, collision or score: not Phase 2.
+- Preview limits: paint reflections stay fixed (the per-frame probe exists only in `Clip`); traffic reappears 270 m ahead after dropping 150 m behind, which may show as a pop; extra reflection and scenery cost not measured.
+- Phone APK is still the iter12 build: no driving preview or these fixes until rebuilt.
+
+**Playtest:** open `CarGame`, open `Assets/_Game/Scenes/Turntable_Night.unity`, press Play.
+
+Known limits:
+- Command-line renders before iter07 (including the iter05 set) had no post processing: a bug, now fixed and checked.
+- Surfcheck cuts across the car only, so lengthwise reflection wobble passes; wheel-arch zones, shoulder line and roof edge are exempt as declared features. It does not check the interior.
+- Exposure: reference frames are 60–70% under 5% brightness. Measured (chase / cockpit): neutral 28 / 26, A 43 / 53, B 62 / 71, C 54 / 68.
+- Cockpit field of view (72° vertical) is our own setting, chosen to fit both side mirrors.
+- Not built from the reference: [unsure] items; also glass droplets, wipers, double yellow line, letterbox, trees, flyovers, pylons, tunnel, motion smear (Phase 2).
+- Traffic in the test scene are repainted copies of the hero car.
+
+**Sign-off checkpoint:** stop after the first test car renders at night in both camera views and wait for you.
+
+**Automated pass (all):**
+- One command runs generate to Unity renders, exit 0, under 10 minutes.
+- Two runs from the same parameters give identical vertex hashes.
+- Dimensions within 1% of the parameter targets; wheel pivots within 1 mm of hub centers.
+- 0 non-manifold edges outside declared openings, 0 zero-area faces, 0 flipped normals, 0 n-gons on paint.
+- Left/right mirror error ≤ 0.1 mm.
+- Paint surfaces: adjacent-face angle ≤ 12° except on declared creases.
+- Section curves every 100 mm: no curvature sign change or spike outside declared features. Thresholds are calibrated in the self-test, then frozen.
+- Side, rear and top silhouettes: key points within 2% of car length against the declared profile curves.
+- Triangles within section 5 budget. Unity import: 0 errors.
+- Cockpit framing: rear-view mirror, both side mirrors and the cluster are inside the 16:9 frame.
+- No real-time lights in the car prefab or scene. An identity LUT leaves the image unchanged, and each grade changes it.
+- Each mirror and the cluster is drawn and at least 80% unobstructed from the driver's eye.
+- Play mode check (`PlayModeCheck`) runs without errors.
+
+**Render set (night, in Unity):** chase and cockpit views, each neutral and with grades A, B, C; 8 exterior angles; zebra-stripe renders; a 10 s clip with lights passing over the paint. Blender renders are for quick geometry checks only and do not count.
+
+**Your pass (all):**
+- From rear 3/4 and side it reads as a believable modern sedan, not a placeholder.
+- Scores out of 5: silhouette ≥ 4, reflections ≥ 4, tail lamps ≥ 3, wheels/stance ≥ 3, paint ≥ 3, cockpit ≥ 3.
+- Mirrors show the scene behind, left on the left.
+- Zebra stripes flow without kinks or ripples except at designed creases.
+- No visible defect in the 10 s clip, in either camera.
+
+**Phone check (recorded, not judged on looks):** turntable APK holds 60 fps in both cameras.
+
+**Stop rule:** after 25 logged iterations without passing, stop and choose: (a) hand-shape the control cage in Blender and keep scripts for everything else, (b) accept a lower bar, or (c) revisit "no downloaded models".
+
+### Phase 2: vertical slice
+
+- [ ] Straight 3–4 lane road, streamed, one environment, night
+- [ ] Player car: accelerate, brake, steer; chase and cockpit cameras with speed FOV; live cluster and steering wheel
+- [ ] Motion smear on passing traffic and near roadside (motion blur PC; edge or stretched effect phone)
+- [ ] At least 3 traffic variants made **from parameter files only**, with LODs
+- [ ] Pooled traffic, crash detection, near-miss detection
+- [ ] Score (distance × speed multiplier + near miss), local best, restart
+- [ ] Road reflections on both tiers, bloom, tonemapping
+- [ ] Engine audio: first RPM-blended loops (section 10)
+- [ ] Controls: keyboard/gamepad on PC; touch (tilt optional) on phone
+
+**Pass (all):**
+- 10 minute session on each device: 0 crashes, 0 exceptions. Frame rate targets apply in both cameras.
+- PC: 4K output, average ≥ 120 fps, 1% low ≥ 100 fps.
+- Phone: ≥ 60 fps average, 1% low ≥ 50 fps, no sustained drop in minute 10.
+- Automated test over 1000 seeded runs: a drivable gap always exists.
+- No tunneling through traffic at 300 km/h at 30, 60 and 180 fps.
+- No visible road or traffic pop-in at top speed.
+- Retry after a crash takes under 2 s.
+- You want to do another run.
+
+### Phase 3: arcade polish and variety
+
+- [ ] Optional PC tier: screen-space reflections (custom or open-source renderer feature; check licence)
+- [ ] 8+ traffic vehicles including van and truck; color variation
+- [ ] Traffic lane changes with indicators
+- [ ] Near-miss combo, optional boost, camera shake, speed lines, crash sequence
+- [ ] Wind, tire, pass-by, crash and UI sounds; shift sounds
+- [ ] 2+ road environments
+- [ ] Sunset variant, designed together before building
+
+**Pass:** Phase 2 performance still holds; every vehicle passes surfcheck and budgets; SSR stays only if it holds the PC target and you prefer it in a side-by-side.
+
+### Phase 4: upgrades and garage
+
+- [ ] Currency from score; upgrades (power, handling, brakes)
+- [ ] Garage scene: car select, paint, wheels (mid-distance camera, not close-up)
+- [ ] Versioned save file with backup
+
+**Pass:** purchases survive restart and app update; corrupted save falls back to backup; upgrades measurably change 0–100 time, lane-change time and braking distance.
+
+### Phase 5: content and optimization
+
+- [ ] More player cars and environments
+- [ ] Profiling pass, shader variant stripping, memory trim, load time
+
+**Pass:** all section 5 budgets met on both devices; 30 minute phone soak without crash or memory growth; load to driving ≤ 8 s.
+
+## 4. Architecture
+
+### Layout
+
+```
+car-game/
+  PLAN.md
+  CarGame/                  Unity project
+    Assets/_Game/
+      Scripts/{Core,Vehicle,Traffic,Road,Score,Audio,UI,Rendering,Save}
+      Editor/               importers, batch renders, build scripts
+      Art/{Cars/Generated,Road,Env,Materials,Shaders}
+      Audio/  Prefabs/  Data/ (ScriptableObjects)
+      Settings/{URP_PC,URP_Mobile}
+      Scenes/{Boot,Run,Turntable,Garage}
+      Tests/{EditMode,PlayMode}
+  tools/blender/            cargen/ (modules), params/*.json, surfcheck.py
+  tools/audio/              slice, RPM detect, loop builder
+  reference/                mood shots and audio sources, gitignored
+  renders/                  gitignored
+  Builds/                   gitignored
+```
+
+Assembly definitions: `Game.Runtime`, `Game.Editor`, `Game.Tests`. Builds: IL2CPP; Vulkan on both; ARM64 on Android.
+
+### Vehicle physics (arcade)
+
+- Custom code, no WheelColliders. State is road space: distance `s`, lateral `x`, speed `v`.
+- Torque curve + fake gearbox gives acceleration and RPM (RPM drives audio).
+- Steering sets target lateral velocity, limited by a speed curve and smoothed.
+- Body roll, pitch, yaw and wheel spin are visual only.
+- Fixed 120 Hz logic with render interpolation.
+- Collision: swept boxes in `(s, x)`, so no tunneling. Rigidbody only for the crash tumble.
+
+### Traffic
+
+- Player stays near world origin; objects render at `s - playerS`. No floating-point drift.
+- Fixed pools per variant, no runtime `Instantiate`. Max active: 30 PC, 20 phone.
+- Spawn 300–400 m ahead (hidden by fog), recycle 40 m behind.
+- Seeded spawner. Rejects any pattern with no gap reachable at current speed.
+- AI: constant speed and keep-distance; lane changes in Phase 3.
+
+### Road streaming
+
+- 50 m chunks in a ring buffer, 10 ahead, 2 behind.
+- Straight and flat in Phase 2, so one reflection plane stays valid. Curves are a later experiment.
+- Barriers, poles and signs are instanced.
+
+### Cameras and mirrors
+
+- One camera rig, two modes. Chase: high and behind. Cockpit: driver's eye, left-hand drive. FOV is our own setting; the spec's estimate is [unsure].
+- Interior meshes render only in cockpit mode. From inside, the exterior shell is back-face culled, so windows need no transparency.
+- Three mirror cameras into render textures. Phone: one mirror per frame, so each updates at 20 fps.
+
+### Lighting and reflections
+
+| | PC | Android |
+|---|---|---|
+| Road lighting | Baked tiling light texture | Same |
+| Real-time lights | None | None |
+| Road gloss | Smoothness + fresnel + planar, half resolution | Smoothness + fresnel + probe + streak quads |
+| Lamp and tail glow | Emissive + HDR bloom + glow quads | Emissive + glow quads + light bloom |
+| Headlight pool, tail spill | Additive ground quads | Same |
+| Car reflections | Baked probe; passing-light shader in Phase 2 | Same, smaller probe |
+| Interior | Baked vertex lighting + accent colour | Same |
+| Mirrors | Every frame, high resolution | 128–256 px, 15–30 fps |
+| Motion | Motion blur | Edge-only or velocity-stretched |
+| Grade | LUT preset + vignette | Same |
+
+Baked lightmaps do not follow streamed chunks well, hence the tiling texture. Paint uses clear coat (URP Complex Lit or custom shader); traffic uses a cheaper variant.
+
+### Car generator and export
+
+- Body: cross-section loft from side, plan and section curves. Arches built into the topology, not booleaned.
+- Shared modules: wheel, tire, lamps, glass. Hero only: interior and mirrors.
+- Detail goes where a camera looks. Front and underside stay simple.
+- Variants = new parameter file, no code change.
+- Output per car: `.fbx` (LOD0–2, named material slots, custom normals) + `.json` (dimensions, anchors, triangle counts, Blender version).
+- Unity `AssetPostprocessor` sets import options, maps materials by name, builds the prefab. Generated files are never hand-edited.
+- Loop is sequential: one car, one change set, render, look, fix.
+
+### Engine audio
+
+- Engine type is a parameter: an `EngineProfile` asset holds cylinder count, idle RPM, redline, torque curve and loops. Nothing hard-codes an engine.
+- Two layers (on throttle, off throttle), loops every 250–500 RPM.
+- Equal-power crossfade between the two nearest loops; pitch = `rpm / loopRpm`, kept within 0.85–1.18.
+- Throttle crossfades between layers.
+
+## 5. Performance budgets
+
+Phone: Galaxy S23 Ultra (Snapdragon 8 Gen 2, Adreno 740, 3088x1440, 120 Hz).
+
+| Metric | PC | Phone |
+|---|---|---|
+| Output / target | 3840x2160, 120 fps (180 stretch) | 60 fps floor (120 stretch only) |
+| Frame budget (GPU target) | 8.3 ms (≤ 7.5) | 16.7 ms (≤ 13) |
+| Render scale | 0.67–1.0 with upscaler | 0.7–0.85 of native (about 1080p–1224p high) |
+| Hero car tris, with interior (PC LOD0 / phone LOD1) | 150k | 60k |
+| Traffic tris LOD0 / 1 / 2 | 25k / 8k / 2k | 10k / 3k / 800 |
+| Visible tris | ≤ 2.0M | ≤ 350k |
+| Draw calls | ≤ 1000 | ≤ 180 |
+| Real-time additional lights | 0 on cars | 0 |
+| Shadows | Baked + car contact blob | Same |
+| Mirrors (rear / each side) | 768x192 / 512x320, every frame | 256x64 / 192x128, 15–30 fps |
+| Hero textures | 2048 | 1024 |
+| Traffic textures | 1024 atlas | 512 atlas |
+| Road textures | 2048 | 1024 |
+| Reflection probe | 512 | 128–256 |
+| Compression | BC7 | ASTC 6x6 |
+| Texture memory | ≤ 2 GB | ≤ 300 MB |
+| App memory / package | — | ≤ 1 GB / ≤ 300 MB |
+| Anti-aliasing | STP or TAA | MSAA 2x |
+| Motion effects | Motion blur | Edge-only or stretched quads |
+
+Measure with the Unity Profiler (over adb on phone) and MangoHud on PC, in development and release builds.
+
+## 6. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Generated body looks lumpy or wrong | Surface checks, zebra renders, profile overlays, 25 iteration stop rule |
+| Claude misjudges renders | Numeric gates first; you sign off; compare with target profiles and mood shots in every review |
+| Surface check passes bad shapes or rejects good ones | Planted-defect self-test; freeze thresholds; zebra review as second check |
+| Blender crashes headless | Pinned OpenGL flag; record Blender version; official build as fallback |
+| `dnf upgrade` changes Blender and breaks scripts | Version in metadata, vertex-hash test; hold the package if needed |
+| FBX axis, scale or normal errors | Axis test in setup and an import test |
+| URP reflections disappoint | Prove road gloss and glow in the Phase 1 night scene, before any gameplay |
+| Cockpit looks flat or toy-like | Judge it early at night; add normal and texture detail only where the eye lands |
+| Mirrors cost too much on the phone | Round-robin updates, lower resolution, fallback: dark panel with tail-light dots |
+| Unity 6000.0 past standard support: bugs stay unfixed | Pin the editor; work around; revisit the version only if blocked |
+| No built-in SSR on 6000.0 (verified) | Nothing depends on it |
+| Phone throttles | 10 minute thermal test from Phase 2; dynamic render scale; 60 fps cap |
+| RADV / Unity Vulkan bugs | Keep a known-good driver and editor note; test builds after system updates |
+| No clean engine source found | Cut loops from pulls with RPM tracking; backup: own recordings |
+| Scope creep | No Phase N+1 work before Phase N passes |
+| Accidental publication | APK builds to `car-game/Builds/` only; never `~/APKs/` |
+| Lost work | Git from Phase 1; copy to another drive. Remote only if you choose, and private |
+
+## 7. Reference needs
+
+- [x] Night look: VISUAL_TARGET.md
+- [ ] Sunset references (later; none exist yet)
+- [ ] One or more engine sound sources (section 10)
+- [ ] Optional: road and wind noise at steady speed, horn, indicator click
+
+## 8. Gate: no Claude Max parallel agents until
+
+All proven, in writing, in this file:
+- [ ] Phase 1 passed, including your sign-off.
+- [ ] A second car made by editing parameters only passes all automated checks within 5 iterations.
+- [ ] One command: generate → check → export → import → render → report, with correct exit codes.
+- [ ] Surfcheck catches the planted defects.
+- [ ] Shared-module interface unchanged while making the last 2 variants.
+- [ ] Budgets enforced automatically.
+- [ ] Isolation works: separate git worktrees and output folders; Unity renders queued (one Unity instance per project folder).
+- [ ] Each agent has one car, an iteration cap (10) and a "stop and report" rule. Agents do not edit shared modules.
+
+First parallel trial: 2 agents. Scale only if both results pass without rework.
+
+## 9. Decisions and open items
+
+| Decided 2026-11-27 | |
+|---|---|
+| Phone | Galaxy S23 Ultra; 60 fps floor, 120 stretch |
+| Unity | 6000.0.85f1; no 6.3 |
+| Ray tracing | Dropped; planar now, SSR optional on PC |
+| Cameras | Chase and cockpit, both from the start |
+| Look | Night baseline; grades A, B, C as presets, **A chosen**; sunset later |
+| Lighting | Emissive, bloom, glow quads, LUT, baked; no real-time lights per car |
+| Mirrors | Render textures; phone 128–256 px at 15–30 fps |
+| Motion | Motion blur PC only |
+| Test car | Generic original design |
+| Engine sound | Clean YouTube source for personal use; own recordings as backup; engine type open |
+
+Open: engine type, sunset design.
+
+## 10. Engine sound guide
+
+### Choosing a source
+- One car, one engine, same microphone position throughout. Exhaust perspective preferred.
+- No music, speech, crowd, wind buffeting, tire squeal or gear-change edits.
+- Wanted: stationary steady-RPM holds (off-load) and slow, long dyno pulls (on-load) plus the coast-down. Dyno fan and roller noise must be low.
+- Reject: audible compression or auto-gain pumping, added effects, reverb from a closed workshop, constant clipping.
+- Know the cylinder count; it sets the RPM reading.
+- Rights: YouTube's terms restrict downloading, and personal use does not change that. Prefer a Creative Commons upload, an uploader who offers the file, or permission. Never share the audio or push it to a public remote.
+
+### Cutting RPM-step loops
+1. Keep the original in `reference/audio/source/` with `source.txt`: link, uploader, licence, timestamps, cylinders.
+2. Convert: `ffmpeg -i in.webm -vn -ac 1 -ar 48000 -c:a pcm_s24le full.wav`
+3. Look for clean sections: `sox full.wav -n spectrogram -o spec.png`
+4. Read RPM: for a four-stroke, `RPM = firing Hz × 120 / cylinders`.
+5. Steady holds: cut 1–3 s with under 1% RPM drift. Make the length a whole number of engine cycles (one cycle = `120 / RPM` seconds).
+6. Pulls: cut around each RPM step and resample by the tracked RPM to flatten the pitch.
+7. Crossfade the ends 20–50 ms (equal power). Play 10 repeats: no click, no pulsing.
+8. Match loudness across loops; the game sets volume by RPM and throttle.
+9. Name: `off_2500.wav`, `on_2500.wav`. Aim for idle to redline every 250–500 RPM.
+
+### Backup: record a car yourself
+- Outdoors only. Parking brake on for stationary takes. Nobody stands behind a car in gear. The driver only drives. Empty, legal road.
+- WAV 48 kHz; automatic gain and noise reduction off; wind cover; mic 30–50 cm behind and beside the exhaust tip; gain fixed for all takes (peaks near -12 dBFS).
+- Off-load: idle, then steady 8–10 s holds in 250–500 RPM steps as high as the car allows in Park/Neutral. Do not force a limiter.
+- On-load: one low gear, slow climb at firm throttle, uphill if possible, then coast down. Speed limits set the top RPM.
+
+## Sources (checked 2026-11-27)
+
+- [Unity 6 support dates](https://unity.com/releases/unity-6/support)
+- [Unity render pipelines strategy for 2026](https://discussions.unity.com/t/render-pipelines-strategy-for-2026/1710004)
+- [URP SSR preview post](https://discussions.unity.com/t/preview-of-screen-space-reflections-for-urp/1721494)

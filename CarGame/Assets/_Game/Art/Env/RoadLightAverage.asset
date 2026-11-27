@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!28 &2800000
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: RoadLightAverage
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 3
+  m_Width: 128
+  m_Height: 1
+  m_CompleteImageSize: 1024
+  m_MipsStripped: 0
+  m_TextureFormat: 17
+  m_MipCount: 1
+  m_IsReadable: 1
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 1
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 1
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_LightmapFormat: 0
+  m_ColorSpace: 0
+  m_PlatformBlob: 
+  image data: 1024
+  _typelessdata: df3b8d39f036003c173cc5393637003c403cff397d37003c693c393ac637003c933c743a0838003cbd3cb03a2d38003ce83ced3a5338003c143d2a3b7a38003c403d683ba038003c6c3da63bc738003c973de43bee38003cc33d113c1439003cef3d2f3c3a39003c1a3e4e3c6039003c443e6c3c8639003c6d3e893caa39003c963ea53cce39003cbd3ec13cf139003ce33edc3c123a003c083ff63c323a003c2b3f0e3d513a003c4c3f263d6e3a003c6a3f3b3d893a003c873f503da33a003ca23f623dba3a003cba3f733dcf3a003ccf3f823de23a003ce23f903df23a003cf23f9b3d013b003cff3fa43d0d3b003c0540ac3d163b003c0940b23d1d3b003c0c40b53d223b003c0d40b73d243b003c0d40b73d243b003c0c40b53d223b003c0940b23d1d3b003c0640ad3d173b003c0140a63d0f3b003cf73f9e3d053b003cea3f953df93a003cdb3f8b3ded3a003ccb3f803dde3a003cba3f743dcf3a003ca83f673dbf3a003c953f5a3daf3a003c823f4c3d9e3a003c6e3f3e3d8d3a003c5b3f303d7b3a003c473f223d6a3a003c343f153d593a003c213f083d493a003c0f3ffb3c393a003cfe3eef3c2a3a003cee3ee33c1b3a003cdf3ed93c0e3a003cd13ecf3c023a003cc53ec73cf739003cba3ebf3cee39003cb13eb93ce639003caa3eb43ce039003ca43eb03cdb39003ca13ead3cd739003c9f3eac3cd639003c9f3eac3cd639003ca13ead3cd739003ca43eb03cdb39003caa3eb43ce039003cb13eb93ce639003cba3ebf3cee39003cc53ec73cf739003cd13ecf3c023a003cdf3ed93c0e3a003cee3ee33c1b3a003cfe3eef3c2a3a003c0f3ffb3c393a003c213f083d493a003c343f153d593a003c473f223d6a3a003c5b3f303d7b3a003c6e3f3e3d8d3a003c823f4c3d9e3a003c953f5a3daf3a003ca83f673dbf3a003cba3f743dcf3a003ccb3f803dde3a003cdb3f8b3ded3a003cea3f953df93a003cf73f9e3d053b003c0140a63d0f3b003c0640ad3d173b003c0940b23d1d3b003c0c40b53d223b003c0d40b73d243b003c0d40b73d243b003c0c40b53d223b003c0940b23d1d3b003c0540ac3d163b003cff3fa43d0d3b003cf23f9b3d013b003ce23f903df23a003ccf3f823de23a003cba3f733dcf3a003ca23f623dba3a003c873f503da33a003c6a3f3b3d893a003c4c3f263d6e3a003c2b3f0e3d513a003c083ff63c323a003ce33edc3c123a003cbd3ec13cf139003c963ea53cce39003c6d3e893caa39003c443e6c3c8639003c1a3e4e3c6039003cef3d2f3c3a39003cc33d113c1439003c973de43bee38003c6c3da63bc738003c403d683ba038003c143d2a3b7a38003ce83ced3a5338003cbd3cb03a2d38003c933c743a0838003c693c393ac637003c403cff397d37003c173cc5393637003cdf3b8d39f036003c
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 

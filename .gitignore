@@ -1,0 +1,20 @@
+# Unity
+CarGame/[Ll]ibrary/
+CarGame/[Tt]emp/
+CarGame/[Oo]bj/
+CarGame/[Ll]ogs/
+CarGame/[Uu]ser[Ss]ettings/
+CarGame/.utmp/
+CarGame/[Bb]uild*/
+CarGame/MemoryCaptures/
+CarGame/Recordings/
+*.csproj
+*.sln
+*.apk
+*.aab
+# Generated output and private reference material
+renders/
+reference/
+Builds/
+__pycache__/
+*.blend1
