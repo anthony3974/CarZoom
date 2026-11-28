@@ -33,6 +33,9 @@ namespace CarGame.Rendering
         CameraMode measuredMode;
         int measuredLook;
 
+        // "-phoneTier" on the command line previews the phone tier in a PC build.
+        void Awake() => forcePhone |= Array.IndexOf(Environment.GetCommandLineArgs(), "-phoneTier") >= 0;
+
         void Start()
         {
             active = forcePhone || Application.isMobilePlatform;

@@ -6,29 +6,34 @@ using UnityEngine;
 namespace CarGame.EditorTools
 {
     /// <summary>
-    /// Builds the turntable APK into car-game/Builds only. This app is never published: install it
-    /// with adb. Unity -batchmode -quit -buildTarget Android -executeMethod CarGame.EditorTools.PhoneBuild.Run
+    /// Builds the driving game into car-game/Builds.
+    /// Android: Unity -batchmode -quit -buildTarget Android -executeMethod CarGame.EditorTools.PhoneBuild.Run
+    /// Linux:   Unity -batchmode -quit -buildTarget Linux64 -executeMethod CarGame.EditorTools.PhoneBuild.Linux
     /// </summary>
     public static class PhoneBuild
     {
-        public static void Run()
+        public static void Run() => Build(BuildTarget.Android, BuildTargetGroup.Android, "CarZoom.apk");
+
+        public static void Linux() => Build(BuildTarget.StandaloneLinux64, BuildTargetGroup.Standalone, "linux/CarZoom.x86_64");
+
+        static void Build(BuildTarget target, BuildTargetGroup group, string name)
         {
             ProjectSetup.Apply();
-            var path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../Builds/carzoom-turntable.apk"));
+            var path = Path.GetFullPath(Path.Combine(Application.dataPath, "../../Builds", name));
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             EditorUserBuildSettings.buildAppBundle = false;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { NightScene.ScenePath },
+                scenes = new[] { DriveScene.ScenePath },
                 locationPathName = path,
-                target = BuildTarget.Android,
-                targetGroup = BuildTargetGroup.Android,
+                target = target,
+                targetGroup = group,
                 options = BuildOptions.None,
             });
             var summary = report.summary;
             if (summary.result != BuildResult.Succeeded)
-                throw new System.InvalidOperationException($"Android build {summary.result}: {summary.totalErrors} errors");
-            Debug.Log($"PHONE BUILD OK {path} {summary.totalSize / 1048576f:F0} MB");
+                throw new System.InvalidOperationException($"{target} build {summary.result}: {summary.totalErrors} errors");
+            Debug.Log($"PIPELINE BUILD OK {path} {summary.totalSize / 1048576f:F0} MB");
         }
     }
 }

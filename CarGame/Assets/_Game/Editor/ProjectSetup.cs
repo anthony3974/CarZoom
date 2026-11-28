@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,6 +14,10 @@ namespace CarGame.EditorTools
         public const int HeroLayer = 9;       // player car exterior
         public const int InteriorLayer = 10;  // player cockpit
         public const int LampLayer = 11;      // street lamps: left out of the planar reflection at speed
+
+        /// <summary>Raise both for every release: F-Droid refuses a version it already has.</summary>
+        public const string Version = "0.2.0";
+        public const int VersionCode = 2;
 
         public static void Apply()
         {
@@ -31,7 +36,13 @@ namespace CarGame.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.bundleVersion = Version;
+            PlayerSettings.Android.bundleVersionCode = VersionCode;
+            // Landscape, either way up.
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            Icons();
 
             var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
             var layers = tags.FindProperty("layers");
@@ -45,6 +56,37 @@ namespace CarGame.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log("ProjectSetup applied");
+        }
+
+        /// <summary>The icon drawn by tools/icon/make.py.</summary>
+        static void Icons()
+        {
+            Texture2D Load(string name)
+            {
+                var path = $"Assets/_Game/Art/Icon/{name}.png";
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (!importer) throw new System.InvalidOperationException("Missing icon " + path);
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+
+            var square = Load("icon_square");
+            var kinds = new (PlatformIconKind kind, Texture2D[] layers)[]
+            {
+                (AndroidPlatformIconKind.Adaptive, new[] { Load("icon_background"), Load("icon_foreground") }),
+                (AndroidPlatformIconKind.Round, new[] { Load("icon_round") }),
+                (AndroidPlatformIconKind.Legacy, new[] { square }),
+            };
+            foreach (var (kind, layers) in kinds)
+            {
+                var icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+                foreach (var icon in icons) icon.SetTextures(layers);
+                PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
+            }
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { square }, IconKind.Any);
         }
 
         /// <summary>Android needs its own quality level; the PC one is excluded there.</summary>
