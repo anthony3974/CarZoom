@@ -77,7 +77,8 @@ namespace CarGame.Rendering
         {
             var go = new GameObject("Mirror" + name) { hideFlags = HideFlags.HideAndDontSave };
             go.transform.SetPositionAndRotation(position, rotation);
-            go.transform.SetParent(transform, true);
+            // Fixed to the car, not to the viewer's camera, which moves about inside it.
+            go.transform.SetParent(car.transform, true);
             var view = go.AddComponent<Camera>();
             view.enabled = false;
             view.fieldOfView = fov;

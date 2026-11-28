@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -8,8 +7,7 @@ namespace CarGame.Rendering
 {
     /// <summary>
     /// The phone tier: streak quads in place of the planar reflection, lighter anti-aliasing and
-    /// bloom, lower car detail, a 60 fps cap, touch controls and a frame rate readout.
-    /// Tap the left half of the screen to switch camera, the right half for the next look.
+    /// bloom, lower car detail, a 60 fps cap and a frame rate measurement, written to the log.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public class PhoneMode : MonoBehaviour
@@ -20,6 +18,8 @@ namespace CarGame.Rendering
         public LookSelector looks;
         [Tooltip("Use the phone tier on PC, to preview it.")]
         public bool forcePhone;
+        [Tooltip("Show the frame rate on screen as well as in the log")]
+        public bool showReport;
 
         const float Window = 5;
         static readonly int StreakId = Shader.PropertyToID("_StreakStrength");
@@ -30,6 +30,8 @@ namespace CarGame.Rendering
         string report = "measuring";
         bool active;
         GUIStyle style;
+        CameraMode measuredMode;
+        int measuredLook;
 
         void Start()
         {
@@ -50,14 +52,11 @@ namespace CarGame.Rendering
         void Update()
         {
             if (!active) return;
-            var touch = Touchscreen.current;
-            if (touch != null && touch.primaryTouch.press.wasPressedThisFrame)
+            if (cameraRig.mode != measuredMode || looks.selected != measuredLook)
             {
-                if (touch.primaryTouch.position.ReadValue().x < Screen.width / 2f)
-                    cameraRig.mode = cameraRig.mode == CameraMode.Chase ? CameraMode.Cockpit : CameraMode.Chase;
-                else if (looks.presets.Length > 0)
-                    looks.Apply((looks.selected + 1) % looks.presets.Length);
                 // Start the measurement again for the new view.
+                measuredMode = cameraRig.mode;
+                measuredLook = looks.selected;
                 count = 0;
                 elapsed = since = 0;
                 return;
@@ -80,7 +79,7 @@ namespace CarGame.Rendering
 
         void OnGUI()
         {
-            if (!active) return;
+            if (!active || !showReport) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 40) };
             GUI.Label(new Rect(Screen.width * 0.05f, 8, Screen.width * 0.9f, style.fontSize * 2), report, style);
         }

@@ -104,6 +104,8 @@ namespace CarGame.EditorTools
             var errors = ShaderErrors();
             if (errors.Count > 0) throw new InvalidOperationException("Shader errors: " + string.Join("\n", errors));
             if (failed) throw new InvalidOperationException("Render checks failed:\n" + string.Join("\n", checks));
+            // The playable scene is the night scene plus the game, so it is rebuilt with it.
+            DriveScene.Build();
             Debug.Log("PIPELINE OK " + output);
         }
 

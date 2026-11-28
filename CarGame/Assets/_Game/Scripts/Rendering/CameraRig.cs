@@ -23,6 +23,15 @@ namespace CarGame.Rendering
         public float cockpitPitchDown = 9;
         public float cockpitYawRight = 8;
 
+        [Header("Set by the game while driving")]
+        [System.NonSerialized] public bool following;
+        /// <summary>Where the chase camera sits across the road; it trails the car a little.</summary>
+        [System.NonSerialized] public float followX;
+        /// <summary>Share of top speed: the view widens with it.</summary>
+        [System.NonSerialized] public float speed;
+        /// <summary>Jolt from a bump, 0 to 1.</summary>
+        [System.NonSerialized] public float shake;
+
         void Start() => Apply();
 
         void Update()
@@ -41,16 +50,21 @@ namespace CarGame.Rendering
             var root = car.transform;
             if (mode == CameraMode.Chase)
             {
-                transform.position = root.TransformPoint(chaseOffset);
-                transform.rotation = Quaternion.LookRotation(root.TransformPoint(chaseLookAt) - transform.position);
-                view.fieldOfView = chaseFieldOfView;
+                // The road is straight, so the chase view stays square to it as the car turns.
+                var anchor = root.position;
+                if (following) anchor.x = followX;
+                var jolt = new Vector3(Mathf.Sin(Time.time * 47), Mathf.Sin(Time.time * 61), 0) * (0.09f * shake);
+                transform.position = anchor + chaseOffset + jolt;
+                transform.rotation = Quaternion.LookRotation(anchor + chaseLookAt - transform.position);
+                view.fieldOfView = chaseFieldOfView + 9 * speed * speed;
                 view.nearClipPlane = 0.1f;
             }
             else
             {
                 transform.position = root.TransformPoint(car.eye);
-                transform.rotation = root.rotation * Quaternion.Euler(cockpitPitchDown, cockpitYawRight, 0);
-                view.fieldOfView = cockpitFieldOfView;
+                transform.rotation = root.rotation * Quaternion.Euler(cockpitPitchDown + 0.7f * shake * Mathf.Sin(Time.time * 53),
+                    cockpitYawRight, 0.9f * shake * Mathf.Sin(Time.time * 41));
+                view.fieldOfView = cockpitFieldOfView + 4 * speed * speed;
                 view.nearClipPlane = 0.04f;
             }
             car.ShowInterior(mode == CameraMode.Cockpit, Application.isMobilePlatform);

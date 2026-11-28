@@ -14,6 +14,9 @@ namespace CarGame.Rendering
         Texture2D texture;
         Color32[] pixels;
         Vector3Int drawn = new Vector3Int(-1, -1, -1);
+        /// <summary>Pixels of the rev arc and how far along it each one is; found once.</summary>
+        (int pixel, float along)[] arc;
+        float nextDraw;
 
         // Seven segment masks for 0-9: a, b, c, d, e, f, g from bit 0.
         static readonly int[] Segments = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
@@ -22,7 +25,10 @@ namespace CarGame.Rendering
 
         void LateUpdate()
         {
-            if (drawn != new Vector3Int(speed, gear, Mathf.RoundToInt(revs * 60))) Redraw();
+            // Twenty updates a second at most: the texture is drawn by the processor.
+            if (Time.unscaledTime < nextDraw || drawn == new Vector3Int(speed, gear, Mathf.RoundToInt(revs * 60))) return;
+            nextDraw = Time.unscaledTime + 0.05f;
+            Redraw();
         }
 
         public void Redraw()
@@ -36,17 +42,11 @@ namespace CarGame.Rendering
             for (var i = 0; i < pixels.Length; i++) pixels[i] = new Color32(3, 4, 6, 255);
 
             // Rev arc: white running into red.
-            var centre = new Vector2(W / 2f, -62);
-            for (var y = 0; y < H; y++)
-            for (var x = 0; x < W; x++)
+            arc ??= Arc();
+            foreach (var (pixel, along) in arc)
             {
-                var d = new Vector2(x, y) - centre;
-                var r = d.magnitude;
-                if (r < 212 || r > 236) continue;
-                var t = Mathf.InverseLerp(148, 32, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-                if (t <= 0 || t >= 1 || Mathf.Repeat(t * 40, 1) > 0.8f) continue;
-                var tint = t > 0.78f ? new Color32(255, 40, 30, 255) : new Color32(225, 232, 240, 255);
-                pixels[y * W + x] = t <= revs ? tint : Color32.Lerp(new Color32(3, 4, 6, 255), tint, 0.16f);
+                var tint = along > 0.78f ? new Color32(255, 40, 30, 255) : new Color32(225, 232, 240, 255);
+                pixels[pixel] = along <= revs ? tint : Color32.Lerp(new Color32(3, 4, 6, 255), tint, 0.16f);
             }
             Digit(gear, 228, 40, 56, 96, 11, new Color32(255, 45, 35, 255));
             var shown = Mathf.Clamp(speed, 0, 999);
@@ -61,6 +61,23 @@ namespace CarGame.Rendering
             block.SetTexture("_BaseMap", texture);
             screen.SetPropertyBlock(block);
             drawn = new Vector3Int(speed, gear, Mathf.RoundToInt(revs * 60));
+        }
+
+        static (int, float)[] Arc()
+        {
+            var found = new System.Collections.Generic.List<(int, float)>();
+            var centre = new Vector2(W / 2f, -62);
+            for (var y = 0; y < H; y++)
+            for (var x = 0; x < W; x++)
+            {
+                var d = new Vector2(x, y) - centre;
+                var r = d.magnitude;
+                if (r < 212 || r > 236) continue;
+                var t = Mathf.InverseLerp(148, 32, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                if (t <= 0 || t >= 1 || Mathf.Repeat(t * 40, 1) > 0.8f) continue;
+                found.Add((y * W + x, t));
+            }
+            return found.ToArray();
         }
 
         void Digit(int value, int x, int y, int w, int h, int t, Color32 colour)
