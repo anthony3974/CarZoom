@@ -1,6 +1,6 @@
 # car-game PLAN
 
-Status: **APPROVED with changes, 2026-11-27.** Phase 1: **PC playtest good 2026-11-27; not yet formally signed off.** Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
+Status: **APPROVED with changes, 2026-11-27.** Phase 1: **signed off 2026-11-27.** Phase 2: first slice (peaceful drive) built and released as 0.2.0. Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
 
 ## 0. Machine report
 
@@ -38,7 +38,7 @@ Fallback if a real car scene still crashes: official blender.org build (ask firs
 **Goal:** a personal traffic-dodging arcade racer. Night, wet-looking road, hot lamp glow, high speed. Chase camera (Traffic Racer style) and cockpit camera, both from the start. One Unity URP project, builds for Linux PC and a Galaxy S23 Ultra. Score runs first.
 
 **Non-goals**
-- No publishing of any kind. **Never put this APK in `~/APKs/`** and never run "release it" for it: `~/fdroid/release.sh` uploads that whole folder to fdroid.tonycad.com. Install with `adb install` only.
+- No store publishing. **Changed 2026-11-27:** releases go to our own F-Droid repo (fdroid.tonycad.com) when asked, replacing the earlier "never publish" rule. Raise `ProjectSetup.Version` and `VersionCode`, build, copy `Builds/CarZoom.apk` to `~/APKs/`, run `~/fdroid/release.sh`. Never ship third-party audio or models.
 - No HDRP, no sim physics, no rain particles, no multiplayer, no open world.
 - No real car models in the test car; no downloaded car models.
 - No traffic interiors: traffic is exterior only and low detail.
@@ -138,17 +138,28 @@ Target: an original compact sport sedan, not any real model. The parameter file 
 - Preview limits: paint reflections stay fixed (the per-frame probe exists only in `Clip`); traffic reappears 270 m ahead after dropping 150 m behind, which may show as a pop; extra reflection and scenery cost not measured.
 - Phone APK is still the iter12 build: no driving preview or these fixes until rebuilt.
 
-**Playtest:** open `CarGame`, open `Assets/_Game/Scenes/Turntable_Night.unity`, press Play.
+**Signed off 2026-11-27:** "I checked it and it's good. Approved." This covers the render set and the remaining slight light flashing.
 
-**PC playtest 2026-11-27:** good. Flashing lights judged about 95% fixed and accepted for now; you expect driving faster to cover the rest (**untested**). No script or shader errors found in the editor log.
+### Peaceful drive, 2026-11-27 (version 0.2.0)
+
+Asked for: a drivable car and traffic AI in a peaceful mode first: no death, score or crash; bump and keep going.
+
+- Scene `Drive_Night` (the night scene plus the game; the render pipeline rebuilds it). The driving preview (`DriveLoop`) is gone.
+- Logic is plain code in road space (`Scripts/Core`, `Vehicle`, `Traffic`), 120 Hz steps, drawn interpolated.
+- Player: 0-100 km/h in 4.3 s, top 252 km/h. Traffic: 20 cars on both devices (fewer than the 30 PC planned), lanes at 108 / 90 / 74 km/h, keep distance, indicate, change lanes, move aside after a bump.
+- Controls: WASD or arrows, C camera, G look, Space pause; gamepad; touch buttons on the phone.
+- The road shaders stay at their moving look at every speed, so nothing switches or jumps where the scenery repeats.
+- Checks: `SimCheck` (headless logic, all pass), `DriveCheck -phone` and without (batch mode play, all pass), render pipeline (all pass, iter15).
+- **All testing runs headless. Do not open editor or game windows on the desktop without asking.**
+- **Not measured on the phone** (none connected): frame rate, thermals, real touch feel. A Linux build of the phone tier held 60 fps on the PC's graphics card, which says little about the phone.
+- Missing from Phase 2: sound, score, crash, traffic variants (traffic is repainted copies of the hero car, same plate), motion blur, 10 minute sessions.
 
 ### Next session
-1. Phase 1 sign-off: yes or no. Still unrecorded: whether the 5/5 covers all six score categories, and the mirror and zebra-stripe checks.
-2. Remaining light flashing (about 5%): recheck once speed can be changed. `DriveLoop` and `Clip` are fixed at 128 km/h, and the shader fix is already at full strength there, so extra speed may not help by itself. Next lever: temporal anti-aliasing on PC (planned, not enabled).
-3. Phone: rebuild the APK (still iter12) and measure frame rate while driving.
-4. PC: measure frame rate with the driving preview (4-sample reflection, repeated scenery).
-5. Phase 2 carries over: set `_RoadTravel` from the car's real speed; moving paint reflections (passing-light shader).
-6. Optional: darken look A toward the reference (43% / 52% near-black against 60-70%).
+1. Play it on the phone: steering feel, button size, traffic density, frame rate (`adb logcat | grep PERF`).
+2. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
+3. Engine audio (section 10), then traffic variants.
+4. Score and crash mode, kept separate from the peaceful mode.
+5. Optional: darken look A toward the reference.
 
 Known limits:
 - Command-line renders before iter07 (including the iter05 set) had no post processing: a bug, now fixed and checked.
@@ -190,15 +201,15 @@ Known limits:
 
 ### Phase 2: vertical slice
 
-- [ ] Straight 3–4 lane road, streamed, one environment, night
-- [ ] Player car: accelerate, brake, steer; chase and cockpit cameras with speed FOV; live cluster and steering wheel
+- [x] Straight 3–4 lane road, looping, one environment, night
+- [x] Player car: accelerate, brake, steer; chase and cockpit cameras with speed FOV; live cluster and steering wheel
 - [ ] Motion smear on passing traffic and near roadside (motion blur PC; edge or stretched effect phone)
 - [ ] At least 3 traffic variants made **from parameter files only**, with LODs
 - [ ] Pooled traffic, crash detection, near-miss detection
 - [ ] Score (distance × speed multiplier + near miss), local best, restart
 - [ ] Road reflections on both tiers, bloom, tonemapping
 - [ ] Engine audio: first RPM-blended loops (section 10)
-- [ ] Controls: keyboard/gamepad on PC; touch (tilt optional) on phone
+- [x] Controls: keyboard/gamepad on PC; touch (tilt optional) on phone (gamepad and real touch not yet tried by hand)
 
 **Pass (all):**
 - 10 minute session on each device: 0 crashes, 0 exceptions. Frame rate targets apply in both cameras.
@@ -372,7 +383,7 @@ Measure with the Unity Profiler (over adb on phone) and MangoHud on PC, in devel
 | RADV / Unity Vulkan bugs | Keep a known-good driver and editor note; test builds after system updates |
 | No clean engine source found | Cut loops from pulls with RPM tracking; backup: own recordings |
 | Scope creep | No Phase N+1 work before Phase N passes |
-| Accidental publication | APK builds to `car-game/Builds/` only; never `~/APKs/` |
+| Accidental publication | APK builds to `car-game/Builds/`; copied to `~/APKs/` only when a release is asked for |
 | Lost work | Git from Phase 1; copy to another drive. Remote only if you choose, and private |
 
 ## 7. Reference needs
