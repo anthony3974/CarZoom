@@ -50,8 +50,8 @@ namespace CarGame.Rendering
             }
             Digit(gear, 228, 40, 56, 96, 11, new Color32(255, 45, 35, 255));
             var shown = Mathf.Clamp(speed, 0, 999);
-            Digit(shown / 100, 366, 30, 34, 60, 7, new Color32(225, 232, 240, 255));
-            Digit(shown / 10 % 10, 411, 30, 34, 60, 7, new Color32(225, 232, 240, 255));
+            if (shown >= 100) Digit(shown / 100, 366, 30, 34, 60, 7, new Color32(225, 232, 240, 255));
+            if (shown >= 10) Digit(shown / 10 % 10, 411, 30, 34, 60, 7, new Color32(225, 232, 240, 255));
             Digit(shown % 10, 456, 30, 34, 60, 7, new Color32(225, 232, 240, 255));
             for (var i = 0; i < 6; i++) Fill(28 + i * 22, 34, 14, 10 + i * 5, new Color32(90, 110, 130, 255));
 

@@ -43,9 +43,9 @@ namespace CarGame.Core
 
         void Start()
         {
-            RoadLoop.Build(environment);
-            World = new DriveWorld(DriveWorld.TrafficCount, System.Environment.TickCount);
             phoneTier = Application.isMobilePlatform || (phone && phone.forcePhone);
+            RoadLoop.Build(environment, phoneTier);
+            World = new DriveWorld(DriveWorld.TrafficCount, System.Environment.TickCount);
             hud.touchControls |= phone && phone.forcePhone;
 
             hero = new CarView(cameraRig.car.transform);

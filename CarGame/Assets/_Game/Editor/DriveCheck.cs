@@ -11,15 +11,18 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace CarGame.EditorTools
 {
     /// <summary>
-    /// Plays the driving scene in the windowed editor. A scripted driver weaves through traffic in
-    /// both cameras, then the real controls are pressed through the input system. Writes a report
-    /// and screenshots, then quits.
-    /// Unity -projectPath P -executeMethod CarGame.EditorTools.DriveCheck.Run -checkOut DIR [-phone]
+    /// Plays the driving scene with no window. A scripted driver weaves through traffic in both
+    /// cameras, then the real controls are pressed through the input system. Pictures are rendered
+    /// off screen, so they do not include the on-screen controls. Writes a report, then quits.
+    /// Unity -batchmode (without -quit or -nographics) -projectPath P
+    /// -executeMethod CarGame.EditorTools.DriveCheck.Run -checkOut DIR [-phone]
     /// </summary>
     public static class DriveCheck
     {
@@ -41,14 +44,12 @@ namespace CarGame.EditorTools
             output = args[Array.IndexOf(args, "-checkOut") + 1];
             phoneRun = args.Contains("-phone");
             Directory.CreateDirectory(output);
+            if (!Application.isBatchMode) throw new InvalidOperationException("Run this check with -batchmode");
+            ShaderUtil.allowAsyncCompilation = false;
             EditorSceneManager.OpenScene(DriveScene.ScenePath);
-            if (phoneRun)
-            {
-                // Not saved: the phone tier and touch controls, at the S23 Ultra's shape.
-                Object.FindFirstObjectByType<PhoneMode>().forcePhone = true;
-                PlayModeWindow.SetCustomRenderingResolution(2470, 1152, "S23 Ultra");
-            }
-            else PlayModeWindow.SetCustomRenderingResolution(2560, 1440, "1440p");
+            // Not saved: the phone tier and touch controls.
+            if (phoneRun) Object.FindFirstObjectByType<PhoneMode>().forcePhone = true;
+            else Pipeline.ConfigureQuality();
             optionsEnabled = EditorSettings.enterPlayModeOptionsEnabled;
             options = EditorSettings.enterPlayModeOptions;
             // Keep this script's state across the switch into play mode.
@@ -63,7 +64,6 @@ namespace CarGame.EditorTools
             Application.logMessageReceived += OnLog;
             started = EditorApplication.timeSinceStartup;
             EditorApplication.update += Tick;
-            EditorApplication.ExecuteMenuItem("Window/General/Game");
             EditorApplication.EnterPlaymode();
         }
 
@@ -107,7 +107,54 @@ namespace CarGame.EditorTools
             }
         }
 
-        static void Shot(string name) => ScreenCapture.CaptureScreenshot(Path.Combine(output, name + ".png"));
+        // The S23 Ultra's shape and render scale, or 4K.
+        static int Width => phoneRun ? 2470 : 3840;
+        static int Height => phoneRun ? 1152 : 2160;
+        static RenderTexture target;
+        static Texture2D image, dot;
+
+        /// <summary>Draws a whole frame off screen and waits for the graphics card to finish it.</summary>
+        static void Render(DrivingGame game)
+        {
+            if (!target)
+            {
+                target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                image = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+                dot = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            }
+            var rig = game.cameraRig;
+            var camera = rig.GetComponent<Camera>();
+            camera.aspect = (float)Width / Height;
+            if (rig.mode == CameraMode.Cockpit && !phoneRun) rig.GetComponent<MirrorRig>().RenderAll();
+            if (phoneRun) Shader.SetGlobalFloat("_PlanarValid", 0);
+            else rig.GetComponent<PlanarReflection>().Render(camera, Width, Height);
+            VolumeManager.instance.Update(camera.transform, camera.GetComponent<UniversalAdditionalCameraData>().volumeLayerMask);
+            RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+            RenderTexture.active = target;
+            dot.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+            RenderTexture.active = null;
+        }
+
+        static Color32[] Shot(DrivingGame game, string name)
+        {
+            Render(game);
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+            image.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine(output, name + ".png"), image.EncodeToPNG());
+            return image.GetPixels32();
+        }
+
+        /// <summary>Time to draw a frame at full size, processor and graphics card one after the other.</summary>
+        static string Cost(DrivingGame game)
+        {
+            for (var i = 0; i < 20; i++) Render(game);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            const int frames = 120;
+            for (var i = 0; i < frames; i++) Render(game);
+            return $"{watch.Elapsed.TotalMilliseconds / frames:F1} ms a frame drawn off screen at {Width}x{Height}";
+        }
 
         static IEnumerator Script()
         {
@@ -120,41 +167,32 @@ namespace CarGame.EditorTools
             {
                 rig.mode = mode;
                 var label = mode.ToString().ToLowerInvariant();
-                var times = new List<float>();
-                int shots = 0, draws = 0, triangles = 0;
+                var shots = 0;
                 var signalled = false;
                 var bumped = false;
                 var hits = game.World.hits;
                 var from = Time.time;
-                var wrapped = RoadPeriod(game);
                 var w = Wait(30);
                 while (w.MoveNext())
                 {
                     var t = Time.time - from;
-                    if (t > 2) times.Add(Time.unscaledDeltaTime);
-                    draws = Mathf.Max(draws, UnityStats.drawCalls);
-                    triangles = Mathf.Max(triangles, UnityStats.triangles);
-                    if (t > 3 + shots * 6 && shots < 5) Shot($"{label}_{shots++}");
+                    if (t > 3 + shots * 6 && shots < 5)
+                    {
+                        Shot(game, $"{label}_{shots++}");
+                    }
                     if (!signalled && game.World.traffic.Any(c => c.Indicator != 0 && c.s - game.World.player.s > 6 && c.s - game.World.player.s < 35))
                     {
                         signalled = true;
-                        Shot(label + "_indicator");
+                        Shot(game, label + "_indicator");
                     }
                     else if (!bumped && game.World.hits > hits)
                     {
                         bumped = true;
-                        Shot(label + "_bump");
+                        Shot(game, label + "_bump");
                     }
-                    // Frames either side of the point where the scenery repeats.
-                    var period = RoadPeriod(game);
-                    if (period != wrapped && t > 4) Shot($"{label}_wrap");
-                    wrapped = period;
                     yield return null;
                 }
-                times.Sort();
-                var slowest = times.Skip(times.Count * 99 / 100).Average();
-                lines.Add($"INFO  {label}: {times.Count / times.Sum():F0} fps in the editor, 1% low {1 / slowest:F0}, " +
-                          $"most draw calls {draws}, most triangles {triangles:N0}, bumps {game.World.hits - hits}");
+                lines.Add($"INFO  {label}: {Cost(game)}, bumps {game.World.hits - hits}");
             }
             var travelled = game.World.player.s - begin;
             Check("the scripted driver gets along the road", travelled > 1500, $"{travelled:F0} m in a minute");
@@ -167,11 +205,53 @@ namespace CarGame.EditorTools
             game.autopilot = null;
             var controls = phoneRun ? Touches(game) : Keys(game);
             while (controls.MoveNext()) yield return null;
-            Shot("end");
-            for (var i = 0; i < 20; i++) yield return null;
+            var seam = Seam(game);
+            while (seam.MoveNext()) yield return null;
         }
 
-        static long RoadPeriod(DrivingGame game) => (long)(game.World.player.s / Road.RoadLoop.Period);
+        /// <summary>
+        /// Two pictures a centimetre apart on either side of the point where the scenery repeats
+        /// must be all but identical.
+        /// </summary>
+        static IEnumerator Seam(DrivingGame game)
+        {
+            var player = game.World.player;
+            var join = (Math.Floor(player.s / Road.RoadLoop.Period) + 2) * Road.RoadLoop.Period;
+            var pictures = new List<Color32[]>();
+            foreach (var mode in new[] { CameraMode.Chase, CameraMode.Cockpit })
+            {
+                game.cameraRig.mode = mode;
+                pictures.Clear();
+                foreach (var offset in new[] { -0.005, 0.005 })
+                {
+                    // Long enough for the trailing chase camera to settle.
+                    var settle = Time.time + 1.5f;
+                    while (Time.time < settle)
+                    {
+                        player.s = player.previousS = join + offset;
+                        player.v = player.vx = 0;
+                        player.x = player.previousX = 0;
+                        game.cameraRig.shake = 0;
+                        ClearRoad(game);
+                        yield return null;
+                    }
+                    pictures.Add(Shot(game, $"seam_{mode.ToString().ToLowerInvariant()}_{pictures.Count}"));
+                }
+                double sum = 0;
+                var changed = 0;
+                for (var i = 0; i < pictures[0].Length; i++)
+                {
+                    var a = pictures[0][i];
+                    var b = pictures[1][i];
+                    var d = Math.Max(Math.Abs(a.r - b.r), Math.Max(Math.Abs(a.g - b.g), Math.Abs(a.b - b.b)));
+                    sum += d;
+                    if (d > 24) changed++;
+                }
+                var share = changed / (double)pictures[0].Length;
+                Check($"no jump where the road repeats, {mode.ToString().ToLowerInvariant()}", share < 0.01,
+                    $"{share:P2} of pixels changed noticeably, mean difference {sum / pictures[0].Length:F2} of 255");
+            }
+        }
 
         /// <summary>Clears the road around the player so that pedals can be measured without bumps.</summary>
         static void ClearRoad(DrivingGame game)
@@ -238,20 +318,10 @@ namespace CarGame.EditorTools
             step = Hold(0.5f, Key.W);
             while (step.MoveNext()) yield return null;
             Check("Space pauses", game.Paused && Math.Abs(player.s - at) < 0.01, $"moved {player.s - at:F2} m while paused");
-            Shot("paused");
             step = Hold(0.2f, Key.Space);
             while (step.MoveNext()) yield return null;
             Check("Space resumes", !game.Paused && player.s > at, $"moved {player.s - at:F1} m");
 
-            // Drive slowly over the point where the scenery repeats.
-            player.s = player.previousS = (Math.Floor(player.s / 420) + 1) * 420 - 1.2;
-            player.v = 3;
-            step = Hold(0.1f);
-            while (step.MoveNext()) yield return null;
-            Shot("slow_before_wrap");
-            step = Hold(0.8f);
-            while (step.MoveNext()) yield return null;
-            Shot("slow_after_wrap");
             InputSystem.RemoveDevice(keyboard);
         }
 
@@ -302,8 +372,7 @@ namespace CarGame.EditorTools
             step = Hold(0.3f, DriveHud.Button.Camera);
             while (step.MoveNext()) yield return null;
             Check("camera button", game.cameraRig.mode != mode, $"{mode} to {game.cameraRig.mode}");
-            Shot("touch_cockpit");
-            for (var i = 0; i < 3; i++) yield return null;
+            Shot(game, "touch_cockpit");
             var look = game.looks.selected;
             step = Hold(0.3f, DriveHud.Button.Look);
             while (step.MoveNext()) yield return null;
