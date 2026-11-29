@@ -6,14 +6,16 @@ using UnityEngine.InputSystem;
 namespace CarGame.UI
 {
     /// <summary>
-    /// Start screen, mode screen and pause menu, in the style of My City's: a dark rounded panel, a green main
+    /// Start screen, mode screen, pause menu and results, in the style of My City's: a dark rounded panel, a green main
     /// button and a gold bar beside the chosen row. Mouse, touch, keyboard and gamepad.
     /// The game opens on the start screen, with the car driving itself behind it. PLAY leads to the
     /// mode screen, where picking a mode starts the game.
     /// </summary>
     public class GameMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Modes, Pause }
+        public enum Page { None, Title, Modes, Pause, Results }
+        /// <summary>Time before the results take input, so that driving keys still going do not press a button.</summary>
+        const float ResultsDelay = 0.6f;
 
         struct Item { public string label, note; public System.Action act; public Rect rect; public bool accent; }
 
@@ -25,16 +27,33 @@ namespace CarGame.UI
         public bool OnStartScreen => Current == Page.Title || Current == Page.Modes;
         /// <summary>The mode picked last.</summary>
         public GameMode Mode { get; private set; } = GameMode.Arcade;
+        /// <summary>Told when a mode is picked or retried, and when the player goes back to the main menu.</summary>
+        public System.Action<GameMode> played;
+        public System.Action left;
 
         readonly List<Item> items = new List<Item>();
         Rect panel;
         float u;
         int selected;
         Vector2 lastMouse;
+        string headline, result, remark;
+        float shownAt;
+
+        /// <summary>What the results page says.</summary>
+        public string Report => $"{headline} {result} {remark}";
+
+        public void ShowResults(string title, string score, string line)
+        {
+            headline = title;
+            result = score;
+            remark = line;
+            Show(Page.Results);
+        }
 
         public void Show(Page page)
         {
             Current = page;
+            shownAt = Time.unscaledTime;
             Build();
             // The mode screen opens on the mode played last.
             selected = page == Page.Modes ? System.Array.IndexOf(GameMode.All, Mode) : 0;
@@ -59,14 +78,20 @@ namespace CarGame.UI
             }
             else if (Current == Page.Modes)
             {
-                foreach (var mode in GameMode.All) Add(mode.name, () => Play(mode), true, mode.summary);
+                foreach (var mode in GameMode.All) Add(mode.name, () => Play(mode), true, Note(mode));
                 Add("BACK", () => Show(Page.Title));
             }
             else if (Current == Page.Pause)
             {
                 Add("RESUME", () => Show(Page.None), true);
-                Add("MAIN MENU", () => Show(Page.Title));
+                if (Mode == GameMode.TimeAttack) Add("RETRY", () => Play(Mode));
+                Add("MAIN MENU", MainMenu);
                 if (!Application.isMobilePlatform) Add("QUIT GAME", Quit);
+            }
+            else if (Current == Page.Results)
+            {
+                Add("RETRY", () => Play(Mode), true);
+                Add("MAIN MENU", MainMenu);
             }
             Layout();
         }
@@ -74,10 +99,20 @@ namespace CarGame.UI
         void Add(string label, System.Action act, bool accent = false, string note = null) =>
             items.Add(new Item { label = label, note = note, act = act, accent = accent });
 
+        static string Note(GameMode mode) => mode == GameMode.TimeAttack && TimeAttack.Best > 0
+            ? $"{mode.summary}  Best {TimeAttack.Format(TimeAttack.Best)}" : mode.summary;
+
         void Play(GameMode mode)
         {
             Mode = mode;
             Show(Page.None);
+            played?.Invoke(mode);
+        }
+
+        void MainMenu()
+        {
+            left?.Invoke();
+            Show(Page.Title);
         }
 
         void Layout()
@@ -87,8 +122,8 @@ namespace CarGame.UI
             var small = Mathf.Min(Screen.width, Screen.height);
             // A button with a line under its name is taller.
             const float row = 1.15f, noted = 1.55f, gap = 0.28f;
-            // The start screen has room above the buttons for the name.
-            var header = Current == Page.Title ? 3.2f : 1.6f;
+            // The start screen has room above the buttons for the name, the results for the score.
+            var header = Current == Page.Title || Current == Page.Results ? 3.2f : 1.6f;
             var rows = header + 0.5f;
             foreach (var item in items) rows += (item.note == null ? row : noted) + gap;
             u = Mathf.Min(small * 0.075f, (safe.height - small * 0.06f) / rows, (safe.width - small * 0.06f) / 9);
@@ -113,6 +148,7 @@ namespace CarGame.UI
             Build();
             if (items.Count == 0) return;
             selected = Mathf.Clamp(selected, 0, items.Count - 1);
+            if (Current == Page.Results && Time.unscaledTime - shownAt < ResultsDelay) return;
             var keys = Keyboard.current;
             var pad = Gamepad.current;
 
@@ -121,6 +157,7 @@ namespace CarGame.UI
             {
                 if (Current == Page.Pause) Show(Page.None);
                 else if (Current == Page.Modes) Show(Page.Title);
+                else if (Current == Page.Results) MainMenu();
                 // Back on the start screen leaves the app, as phone users expect.
                 else if (Application.platform == RuntimePlatform.Android) Quit();
                 return;
@@ -205,6 +242,13 @@ namespace CarGame.UI
                 HudDraw.Text(new Vector2(middle, panel.y + u * 1.05f), "CARZOOM", Mathf.RoundToInt(u * 1.1f), Gold);
                 HudDraw.Text(new Vector2(middle, panel.y + u * 2.25f), "Night traffic. Find a way through.",
                     Mathf.RoundToInt(u * 0.36f), new Color(1, 1, 1, 0.75f));
+            }
+            else if (Current == Page.Results)
+            {
+                HudDraw.Text(new Vector2(middle, panel.y + u * 0.65f), headline, Mathf.RoundToInt(u * 0.5f), Color.white);
+                HudDraw.Text(new Vector2(middle, panel.y + u * 1.65f), result, Mathf.RoundToInt(u * 1.1f), Gold);
+                HudDraw.Text(new Vector2(middle, panel.y + u * 2.6f), remark, Mathf.RoundToInt(u * 0.36f),
+                    new Color(1, 1, 1, 0.85f));
             }
             else
                 HudDraw.Text(new Vector2(middle, panel.y + u * 0.8f), Current == Page.Modes ? "CHOOSE A MODE" : "PAUSED",

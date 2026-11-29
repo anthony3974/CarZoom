@@ -278,24 +278,52 @@ Asked for: count every time the player hits a car.
 Asked for: the current mode is a finished game in its own right; make the main menu offer modes, and add new ones as they come up.
 
 - **PLAY** on the start screen opens **CHOOSE A MODE**; picking a mode starts it. BACK, Esc, gamepad B or Android back returns. The car keeps driving itself behind both screens.
-- The current peaceful drive is **ARCADE**, the only mode so far. Only built modes are listed.
-- Code: `Core/GameMode` holds the list (name and one line of description); `DrivingGame.Mode` is the one being played. No mode has rules of its own yet.
+- The current peaceful drive is **ARCADE**. Only built modes are listed.
+- Code: `Core/GameMode` holds the list (name and one line of description); `DrivingGame.Mode` is the one being played.
 - Checks: `DriveCheck` (PC and phone tier) passes with the new screen. Mode screen looked at in the Linux build at 1080p; clicks and touch on a real device are untried.
 
 **Planned modes** (rules are proposals, to settle before each is built)
 
 | Mode | Goal | Ends | Score | To decide |
 |---|---|---|---|---|
-| Time attack | Cover a set distance as fast as possible | At the finish | Time | Distance (3 km?); any penalty beyond the speed a bump costs |
+| Time attack (built) | Cover 3 km as fast as possible | At the finish | Time | Nothing; see "Time attack" |
 | No collisions | Get as far as possible without touching a car | First touch | Distance | Whether barriers count. Meaning confirmed 2026-11-29: avoid hitting anything |
 | Survival | Last as long as possible while traffic gets harder | Third hit (health bar?) | Distance | Number of hits; what gets harder (speed, density) |
 | Close calls (suggested by Claude) | Pass cars closely at speed; a chain raises a multiplier, a touch breaks it | 2 minute clock | Points | How close counts; minimum speed |
 
 **Shared work, built with the first mode that needs it**
-- A fresh run when the mode is picked (Arcade carries on from the start screen's drive).
-- Clock, distance or score on screen; a results screen with RETRY and MAIN MENU; a local best per mode.
-- A count of the player's own hits (see "Crash counter").
+- Built with Time attack: a fresh run when the mode is picked (Arcade carries on from the start screen's drive), clock and distance on screen, a results screen with RETRY and MAIN MENU, a saved best time.
+- Still to build: a count of the player's own hits (see "Crash counter").
 - The route through traffic is only guaranteed as measured in "Row traffic"; check it again for any mode that ends on a hit or raises speed or density.
+
+### Time attack (released in 0.5.0, 2026-11-29)
+
+Asked for: build it, at the proposed 3 km.
+
+- Picking TIME ATTACK starts on a fresh road. The car drives itself through a 3 s countdown (a rolling start), then the clock runs for 3 km. A bump costs only the speed it takes.
+- On screen: time, distance left, countdown and GO. Pause stops the clock and adds RETRY.
+- Finish: the road stands still behind FINISHED, the time and the best time, with RETRY and MAIN MENU. These ignore input for 0.6 s.
+- The best time is saved on the device and shown on the mode screen.
+- Traffic is different every run, so times depend partly on luck.
+- Flat out on an empty road the 3 km takes about 48 s (calculated).
+- Code: `Core/TimeAttack` (rules and best time), driven by `DrivingGame`.
+- Checks: `DriveCheck` (PC and phone tier) covers countdown, clock, pause, retry, both results and the way out, jumping the car to just short of the line. Screens looked at in the Linux build. A whole run has not been driven by hand.
+
+### Brake lights (released in 0.5.0, 2026-11-29)
+
+- The player's tail lamps, halos and their light on the road are low while driving and bright while braking (`Rendering/BrakeLights`). Driving brightness is lower than before.
+- Dark when the car drives itself (start screen, countdown): it dabs the pedal several times a second.
+- Traffic lamps do not change.
+
+### Sideways stick for touch steering (released in 0.5.0, 2026-11-29, versionCode 5)
+
+Asked for: a sensitive steering control like a joystick, sideways only, taken hold of anywhere in the bottom left corner and measured from where the thumb comes down.
+
+- Replaces the two steering buttons. Keyboard and gamepad are unchanged.
+- The corner is the left 40% of the width and the bottom 60% of the height. A thumb that comes down there steers, wherever it slides afterwards; one that comes in from outside does not.
+- Where the thumb comes down is straight ahead. Full lock is a slide of 14% of the screen height (about 1 cm on the S23 Ultra); the first 6% of that does nothing. Both are constants in `UI/DriveHud`.
+- A faint track and knob show the resting place, and move under the thumb.
+- Checks: `DriveCheck -phone` covers taps, part and full slides, release, a finger from outside, and sliding with gas and brake. Not yet tried by hand on the phone. Android's edge back gesture may catch a slide begun at the very edge of the screen.
 
 ### Three car models (released in 0.4.0, 2026-11-29)
 
@@ -316,12 +344,12 @@ Asked for: two more models, a low-height van and a hatchback.
 - **Awaiting your judgement of the looks.**
 
 ### Next session
-1. Playtest 0.4.0 on the phone (build order step 5); settle the two traffic decisions above.
+1. Settle the two traffic decisions above (0.4.0 played well on the phone).
 2. Judge the hatchback and van in game.
 3. Phone frame rate (`adb logcat | grep PERF`) with the new traffic.
 4. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
 5. Engine audio (section 10).
-6. First new mode (see "Game modes"); it replaces the earlier "score and crash mode".
+6. Playtest 0.5.0 (stick steering, Time attack, brake lights); then the next mode (No collisions proposed, see "Game modes").
 7. Optional: darken look A toward the reference.
 8. Crash counter (above).
 

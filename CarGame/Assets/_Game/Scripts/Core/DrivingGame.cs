@@ -9,9 +9,9 @@ using UnityEngine;
 namespace CarGame.Core
 {
     /// <summary>
-    /// The peaceful drive: reads the controls, runs the driving logic in fixed steps and draws the
-    /// result on the looping road. The player stays within one stretch of scenery; traffic is drawn
-    /// relative to the player. It opens on the start screen, where the car drives itself.
+    /// The drive: reads the controls, runs the driving logic in fixed steps and draws the result on
+    /// the looping road. The player stays within one stretch of scenery; traffic is drawn relative to
+    /// the player. It opens on the start screen, where the car drives itself.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class DrivingGame : MonoBehaviour
@@ -30,15 +30,23 @@ namespace CarGame.Core
         public bool Paused => Menu && Menu.Current == GameMenu.Page.Pause;
         /// <summary>The mode being played.</summary>
         public GameMode Mode => Menu ? Menu.Mode : GameMode.Arcade;
+        /// <summary>The time attack under way or just finished; none in other modes.</summary>
+        public TimeAttack Run { get; private set; }
+        /// <summary>On the start screen and during a countdown the player is not yet driving.</summary>
+        bool SelfDriving => Menu.OnStartScreen || (Run != null && Run.Waiting > 0);
+        public bool BrakeLightsOn => brakeLights.On;
 
         static readonly int TravelId = Shader.PropertyToID("_RoadTravel");
         // The road shaders are at their moving look from this many metres a frame. Staying there at
         // every speed keeps the surface the same where the scenery repeats, with nothing switching.
         const float MovingTravel = 0.12f;
+        // How far down the pedal lights the brake lamps: a trigger resting a hair off zero does not.
+        const float LampPedal = 0.05f;
 
         CarView hero;
         readonly List<CarView> traffic = new List<CarView>();
         ClusterDisplay cluster;
+        BrakeLights brakeLights;
         Transform probe;
         bool phoneTier;
         float accumulator, clock;
@@ -54,6 +62,7 @@ namespace CarGame.Core
             hero = new CarView(cameraRig.car.transform);
             // The phone tier picks its own detail afterwards.
             hero.Detail(0);
+            brakeLights = new BrakeLights(cameraRig.car.transform);
             cluster = cameraRig.car.GetComponent<ClusterDisplay>();
 
             // The scene holds a mix of models and colours; more are copies of them, taken in turn.
@@ -70,6 +79,8 @@ namespace CarGame.Core
             if (found) probe = found.transform;
             cameraRig.following = true;
             Menu = gameObject.AddComponent<GameMenu>();
+            Menu.played = Begin;
+            Menu.left = Leave;
             Menu.Show(GameMenu.Page.Title);
             ShowMenu();
             drawnS = World.player.s;
@@ -77,6 +88,41 @@ namespace CarGame.Core
         }
 
         void OnDisable() => Shader.SetGlobalFloat(TravelId, 0);
+
+        /// <summary>A mode was picked, or picked again. Arcade carries on from the drive behind the menu.</summary>
+        void Begin(GameMode mode)
+        {
+            Run = null;
+            if (mode != GameMode.TimeAttack) return;
+            NewWorld();
+            Run = new TimeAttack();
+        }
+
+        /// <summary>Back to the main menu. A run leaves the road in no state to idle on, so it is cleared.</summary>
+        void Leave()
+        {
+            if (Run == null) return;
+            Run = null;
+            NewWorld();
+        }
+
+        void NewWorld()
+        {
+            World = new DriveWorld(DriveWorld.TrafficCount, System.Environment.TickCount);
+            accumulator = 0;
+            drawnS = World.player.s;
+            cameraRig.followX = cameraRig.shake = 0;
+        }
+
+        /// <summary>The finish line: the road stops here behind the results.</summary>
+        void Finish()
+        {
+            var time = (float)Run.Time;
+            var before = TimeAttack.Best;
+            var line = !TimeAttack.Record(time) ? "Best " + TimeAttack.Format(before)
+                : before > 0 ? "NEW BEST!  Was " + TimeAttack.Format(before) : "NEW BEST!";
+            Menu.ShowResults("FINISHED", TimeAttack.Format(time), line);
+        }
 
         void OnApplicationPause(bool away)
         {
@@ -97,8 +143,9 @@ namespace CarGame.Core
             if (camera) cameraRig.mode = cameraRig.mode == CameraMode.Chase ? CameraMode.Cockpit : CameraMode.Chase;
             if (look && looks.presets.Length > 0) looks.Apply((looks.selected + 1) % looks.presets.Length);
             hud.showSpeed = cameraRig.mode == CameraMode.Chase;
+            hud.run = Run;
             ShowMenu();
-            if (Paused)
+            if (Paused || Menu.Current == GameMenu.Page.Results)
             {
                 cameraRig.shake = 0;
                 return;
@@ -108,15 +155,24 @@ namespace CarGame.Core
             var step = Mathf.Min(Time.deltaTime, 0.1f);
             clock += step;
             accumulator += step;
-            while (accumulator >= DriveWorld.StepTime)
+            var applied = controls;
+            var finished = false;
+            while (accumulator >= DriveWorld.StepTime && !finished)
             {
-                if (Menu.OnStartScreen) controls = TitleDriver.Drive(World);
-                else if (autopilot != null) controls = autopilot(World);
-                World.Step(controls);
+                applied = SelfDriving ? TitleDriver.Drive(World) : autopilot != null ? autopilot(World) : controls;
+                World.Step(applied);
                 accumulator -= DriveWorld.StepTime;
+                finished = Run != null && !Menu.OnStartScreen && Run.Step(World.player, DriveWorld.StepTime);
             }
-            LastControls = controls;
-            Draw(accumulator / DriveWorld.StepTime, step);
+            LastControls = applied;
+            if (finished)
+            {
+                accumulator = 0;
+                Draw(1, step);
+                Finish();
+                ShowMenu();
+            }
+            else Draw(accumulator / DriveWorld.StepTime, step);
         }
 
         /// <summary>The driving display makes way for a menu, and the camera circles the car on the start screen.</summary>
@@ -134,6 +190,10 @@ namespace CarGame.Core
             var x = Mathf.Lerp(player.previousX, player.x, blend);
             var z = RoadLoop.Wrap(s);
             hero.Place(x, z, Heading(player.vx, player.v), (float)(s - drawnS), player.wheel);
+
+            // Only the player's braking shows: a car driving itself dabs the pedal several times a
+            // second, and its lamps would flicker.
+            brakeLights.Set(!SelfDriving && player.pedal > LampPedal);
 
             var blink = Mathf.Repeat(clock, 0.7f) < 0.4f;
             for (var i = 0; i < traffic.Count; i++)

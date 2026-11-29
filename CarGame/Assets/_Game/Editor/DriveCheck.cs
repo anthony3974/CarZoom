@@ -33,6 +33,7 @@ namespace CarGame.EditorTools
         static double started;
         static int lastFrame = -1;
         static bool failed, phoneRun, optionsEnabled, done;
+        static float bestBefore;
         static EnterPlayModeOptions options;
         static InputSettings.EditorInputBehaviorInPlayMode inputBehaviour;
         static InputSettings.BackgroundBehavior background;
@@ -46,6 +47,9 @@ namespace CarGame.EditorTools
             Directory.CreateDirectory(output);
             if (!Application.isBatchMode) throw new InvalidOperationException("Run this check with -batchmode");
             ShaderUtil.allowAsyncCompilation = false;
+            // The check starts without a best time and puts the real one back afterwards.
+            bestBefore = TimeAttack.Best;
+            PlayerPrefs.DeleteKey(TimeAttack.BestKey);
             EditorSceneManager.OpenScene(DriveScene.ScenePath);
             // Not saved: the phone tier and touch controls.
             if (phoneRun) Object.FindFirstObjectByType<PhoneMode>().forcePhone = true;
@@ -217,6 +221,8 @@ namespace CarGame.EditorTools
             while (menus.MoveNext()) yield return null;
             var seam = Seam(game);
             while (seam.MoveNext()) yield return null;
+            var timed = TimeAttackRuns(game);
+            while (timed.MoveNext()) yield return null;
         }
 
         /// <summary>
@@ -264,6 +270,130 @@ namespace CarGame.EditorTools
         }
 
         /// <summary>Clears the road around the player so that pedals can be measured without bumps.</summary>
+        /// <summary>
+        /// Time attack from the mode screen: countdown, clock, pause, retry, two finishes and the way
+        /// out. Menus are tapped; the car is driven by script and jumped to just short of the line.
+        /// </summary>
+        static IEnumerator TimeAttackRuns(DrivingGame game)
+        {
+            var screen = InputSystem.AddDevice<Touchscreen>();
+            var id = 2000;
+            IEnumerator Tap(string label)
+            {
+                var at = game.Menu.Centre(label);
+                if (at == null) throw new InvalidOperationException($"No {label} button on {game.Menu.Current}");
+                id++;
+                InputSystem.QueueStateEvent(screen, new TouchState
+                    { touchId = id, phase = UnityEngine.InputSystem.TouchPhase.Began, position = at.Value });
+                for (var i = 0; i < 3; i++) yield return null;
+                InputSystem.QueueStateEvent(screen, new TouchState
+                    { touchId = id, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = at.Value });
+                for (var i = 0; i < 3; i++) yield return null;
+            }
+            IEnumerator Go()
+            {
+                while (game.Run.Waiting > 0) yield return null;
+            }
+            // Moves the whole road along, so that the traffic stays as it is around the player.
+            void Jump(double metres)
+            {
+                var world = game.World;
+                world.player.s += metres;
+                world.player.previousS += metres;
+                foreach (var car in world.traffic)
+                {
+                    car.s += metres;
+                    car.previousS += metres;
+                }
+                foreach (var row in world.rows) row.s += metres;
+            }
+
+            game.autopilot = _ => new Vehicle.DriveControls { brake = 1 };
+            game.Menu.Show(GameMenu.Page.Pause);
+            foreach (var label in new[] { "MAIN MENU", "PLAY", "TIME ATTACK" })
+            {
+                var tap = Tap(label);
+                while (tap.MoveNext()) yield return null;
+            }
+            Check("TIME ATTACK starts a fresh run", game.Mode == GameMode.TimeAttack && !game.Menu.Open && game.Run != null &&
+                game.Run.Waiting > 2 && game.Run.Time == 0 && game.World.player.s < 100, $"{game.Mode.name}, {game.Menu.Current}");
+            var wait = Wait(1.5f);
+            while (wait.MoveNext()) yield return null;
+            Check("the car drives itself through the countdown", game.World.player.v > 18 && !game.BrakeLightsOn &&
+                game.Run.Time == 0, $"{game.World.player.v * 3.6f:F0} km/h with the brake held");
+            var go = Go();
+            while (go.MoveNext()) yield return null;
+            var speed = game.World.player.v;
+            wait = Wait(1);
+            while (wait.MoveNext()) yield return null;
+            Check("after the countdown the player drives and the clock runs", game.World.player.v < speed - 5 &&
+                game.BrakeLightsOn && game.Run.Time > 0.8 && game.Run.Time < 1.3 && game.Run.ToGo < TimeAttack.Distance,
+                $"{game.Run.Time:F2} s, {game.Run.ToGo:F0} m to go");
+
+            game.Menu.Show(GameMenu.Page.Pause);
+            yield return null;
+            var clock = game.Run.Time;
+            wait = Wait(1);
+            while (wait.MoveNext()) yield return null;
+            Check("pause stops the clock", game.Run.Time - clock < 0.001, $"{game.Run.Time - clock:F3} s passed");
+            var old = game.Run;
+            var step = Tap("RETRY");
+            while (step.MoveNext()) yield return null;
+            Check("RETRY in the pause menu starts over", game.Run != old && game.Run.Waiting > 2 && game.Run.Time == 0 &&
+                !game.Menu.Open, $"{game.Menu.Current}");
+
+            var first = 0f;
+            foreach (var late in new[] { 0.5f, 2.5f })
+            {
+                game.autopilot = _ => new Vehicle.DriveControls { throttle = 1 };
+                go = Go();
+                while (go.MoveNext()) yield return null;
+                wait = Wait(late);
+                while (wait.MoveNext()) yield return null;
+                Jump(game.Run.ToGo - 40);
+                var run = game.Run;
+                var started = Time.time;
+                while (!run.Finished && Time.time - started < 10) yield return null;
+                var time = (float)run.Time;
+                var past = game.World.player.s;
+                Check("crossing the line shows the results", run.Finished && game.Menu.Current == GameMenu.Page.Results &&
+                    game.Menu.Report.Contains(TimeAttack.Format(time)), game.Menu.Report);
+                // A press straight away is a leftover from driving.
+                step = Tap("RETRY");
+                while (step.MoveNext()) yield return null;
+                Check("the results ignore a press at once", game.Menu.Current == GameMenu.Page.Results, $"{game.Menu.Current}");
+                wait = Wait(1);
+                while (wait.MoveNext()) yield return null;
+                Check("the road stands still behind the results", Math.Abs(game.World.player.s - past) < 0.01 &&
+                    Math.Abs(run.Time - time) < 0.001, $"moved {game.World.player.s - past:F2} m");
+                if (first == 0)
+                {
+                    first = time;
+                    Check("the first time is the best", Mathf.Abs(TimeAttack.Best - time) < 0.001f &&
+                        game.Menu.Report.Contains("NEW BEST"), game.Menu.Report);
+                    step = Tap("RETRY");
+                    while (step.MoveNext()) yield return null;
+                    Check("RETRY on the results starts over", game.Run != run && game.Run.Time == 0 && !game.Menu.Open,
+                        $"{game.Menu.Current}");
+                }
+                else
+                    Check("a slower time leaves the best", time > first && Mathf.Abs(TimeAttack.Best - first) < 0.001f &&
+                        game.Menu.Report.Contains("Best " + TimeAttack.Format(first)), game.Menu.Report);
+            }
+            Check("times are written as minutes and seconds", TimeAttack.Format(62.456) == "1:02.45", TimeAttack.Format(62.456));
+            step = Tap("MAIN MENU");
+            while (step.MoveNext()) yield return null;
+            Check("MAIN MENU from the results clears the road", game.Menu.Current == GameMenu.Page.Title && game.Run == null &&
+                game.World.player.s < 100, $"{game.Menu.Current}, {game.World.player.s:F0} m");
+            foreach (var label in new[] { "PLAY", "ARCADE" })
+            {
+                step = Tap(label);
+                while (step.MoveNext()) yield return null;
+            }
+            Check("Arcade has no clock", game.Mode == GameMode.Arcade && game.Run == null && !game.Menu.Open, game.Mode.name);
+            InputSystem.RemoveDevice(screen);
+        }
+
         static void ClearRoad(DrivingGame game)
         {
             var player = game.World.player;
@@ -461,14 +591,19 @@ namespace CarGame.EditorTools
             var step = Hold(2, Key.W);
             while (step.MoveNext()) yield return null;
             Check("W accelerates", player.v > v + 6, $"{v * 3.6f:F0} to {player.v * 3.6f:F0} km/h");
+            Check("brake lights off under throttle", !game.BrakeLightsOn, $"on {game.BrakeLightsOn}");
+            Shot(game, "tail_running");
             v = player.v;
             step = Hold(1, Key.S);
             while (step.MoveNext()) yield return null;
             Check("S brakes", player.v < v - 5, $"{v * 3.6f:F0} to {player.v * 3.6f:F0} km/h");
+            Check("S lights the brake lights", game.BrakeLightsOn, $"on {game.BrakeLightsOn}");
+            Shot(game, "tail_braking");
             var x = player.x;
             step = Hold(0.5f, Key.D, Key.W);
             while (step.MoveNext()) yield return null;
             Check("D steers right", player.x > x + 1, $"x {x:F1} to {player.x:F1}");
+            Check("brake lights go out again", !game.BrakeLightsOn, $"on {game.BrakeLightsOn}");
             x = player.x;
             step = Hold(0.5f, Key.LeftArrow, Key.UpArrow);
             while (step.MoveNext()) yield return null;
@@ -509,41 +644,110 @@ namespace CarGame.EditorTools
             player.x = player.previousX = 0;
             lines.Add($"INFO  screen {Screen.width}x{Screen.height}");
 
+            // A thumb put down at one point and slid to the side, along with any buttons held.
+            var zone = DriveHud.SteerZone(Screen.safeArea);
+            var reach = DriveHud.Reach(Screen.safeArea);
+            var corner = new Vector2(zone.x + zone.width * 0.5f, zone.y + zone.height * 0.4f);
+            Vector2? thumb = null;
+            var slide = 0f;
+            var steered = 0f;
+            var lit = false;
+            var fingers = 0;
             IEnumerator Hold(float seconds, params DriveHud.Button[] buttons)
             {
                 var first = true;
+                var frames = 0;
+                var id = ++fingers * 10;
+                var started = player.v;
+                lit = false;
                 void Send(UnityEngine.InputSystem.TouchPhase phase)
                 {
+                    var down = phase == UnityEngine.InputSystem.TouchPhase.Began;
                     for (var i = 0; i < buttons.Length; i++)
                         InputSystem.QueueStateEvent(screen, new TouchState
                         {
-                            touchId = 100 * (int)buttons[i] + 1 + i, phase = phase,
+                            touchId = id + i + 1, phase = phase,
                             position = DriveHud.Place(buttons[i], Screen.safeArea).centre,
+                        });
+                    if (thumb != null)
+                        InputSystem.QueueStateEvent(screen, new TouchState
+                        {
+                            touchId = id + 9, phase = phase, position = thumb.Value + new Vector2(down ? 0 : slide, 0),
                         });
                 }
                 var wait = Wait(seconds, () =>
                 {
                     ClearRoad(game);
-                    Send(first ? UnityEngine.InputSystem.TouchPhase.Began : UnityEngine.InputSystem.TouchPhase.Stationary);
+                    // The controls read from the touches sent a few frames ago.
+                    if (++frames > 4)
+                    {
+                        steered = game.LastControls.steer;
+                        if (!lit && game.BrakeLightsOn && player.v < started - 3)
+                        {
+                            lit = true;
+                            Shot(game, "tail_braking");
+                        }
+                    }
+                    Send(first ? UnityEngine.InputSystem.TouchPhase.Began : UnityEngine.InputSystem.TouchPhase.Moved);
                     first = false;
                 });
                 while (wait.MoveNext()) yield return null;
                 Send(UnityEngine.InputSystem.TouchPhase.Ended);
                 for (var i = 0; i < 3; i++) yield return null;
             }
+            IEnumerator Thumb(Vector2 at, float by, float seconds, params DriveHud.Button[] buttons)
+            {
+                thumb = at;
+                slide = by;
+                var held = Hold(seconds, buttons);
+                while (held.MoveNext()) yield return null;
+                thumb = null;
+            }
 
-            var v = player.v;
+            // Straight and still across the road before a thumb goes down.
+            player.vx = 0;
             var x = player.x;
-            var step = Hold(1.0f, DriveHud.Button.Gas, DriveHud.Button.Right);
+            IEnumerator step;
+            foreach (var across in new[] { 0.1f, 0.9f })
+            {
+                steered = float.NaN;
+                step = Thumb(new Vector2(zone.x + zone.width * across, corner.y), 0, 0.4f);
+                while (step.MoveNext()) yield return null;
+                Check($"a thumb put down {across:P0} across the corner steers straight",
+                    steered == 0 && Mathf.Abs(player.x - x) < 0.05f, $"steer {steered:F2}, x {player.x:F2}");
+            }
+            step = Thumb(corner, reach * 0.5f, 0.4f);
             while (step.MoveNext()) yield return null;
-            Check("touch gas and right together", player.v > v + 3 && player.x > x + 2,
+            Check("half a slide steers about half", steered > 0.35f && steered < 0.6f && player.x > x + 0.3f,
+                $"steer {steered:F2}, x {x:F1} to {player.x:F1}");
+            Check("lifting the thumb straightens", game.LastControls.steer == 0, $"steer {game.LastControls.steer:F2}");
+            player.x = player.previousX = 0;
+            step = Thumb(corner, reach * 2, 0.3f);
+            while (step.MoveNext()) yield return null;
+            Check("a long slide is full lock and no more", Mathf.Approximately(steered, 1), $"steer {steered:F2}");
+            player.x = player.previousX = 0;
+            steered = float.NaN;
+            step = Thumb(new Vector2(Screen.safeArea.center.x, corner.y), -Screen.safeArea.width * 0.3f, 0.4f);
+            while (step.MoveNext()) yield return null;
+            Check("a finger sliding into the corner from outside does not steer", steered == 0, $"steer {steered:F2}");
+
+            player.x = player.previousX = 0;
+            var v = player.v;
+            x = player.x;
+            step = Thumb(corner, reach, 1.0f, DriveHud.Button.Gas);
+            while (step.MoveNext()) yield return null;
+            Check("gas and slide right together", player.v > v + 3 && player.x > x + 2,
                 $"{v * 3.6f:F0} to {player.v * 3.6f:F0} km/h, x {x:F1} to {player.x:F1}");
+            Check("brake lights off under touch gas", !game.BrakeLightsOn, $"on {game.BrakeLightsOn}");
+            Shot(game, "tail_running");
             v = player.v;
             x = player.x;
-            step = Hold(0.7f, DriveHud.Button.Brake, DriveHud.Button.Left);
+            step = Thumb(corner, -reach, 0.7f, DriveHud.Button.Brake);
             while (step.MoveNext()) yield return null;
-            Check("touch brake and left together", player.v < v - 4 && player.x < x - 1,
+            Check("touch brake lights the brake lights", lit, $"lit {lit}");
+            Check("brake and slide left together", player.v < v - 4 && player.x < x - 1,
                 $"{v * 3.6f:F0} to {player.v * 3.6f:F0} km/h, x {x:F1} to {player.x:F1}");
+            Check("touch brake lights go out on release", !game.BrakeLightsOn, $"on {game.BrakeLightsOn}");
             var mode = game.cameraRig.mode;
             step = Hold(0.3f, DriveHud.Button.Camera);
             while (step.MoveNext()) yield return null;
@@ -567,6 +771,9 @@ namespace CarGame.EditorTools
             File.WriteAllText(Path.Combine(output, "drive.txt"),
                 $"{(ok ? "PASS" : "FAIL")} {how}{(phoneRun ? " (phone tier)" : "")}\n{string.Join("\n", lines)}\n" +
                 $"errors {errors.Count}\n{string.Join("\n", errors.Take(10))}\n");
+            if (bestBefore > 0) PlayerPrefs.SetFloat(TimeAttack.BestKey, bestBefore);
+            else PlayerPrefs.DeleteKey(TimeAttack.BestKey);
+            PlayerPrefs.Save();
             EditorSettings.enterPlayModeOptionsEnabled = optionsEnabled;
             EditorSettings.enterPlayModeOptions = options;
             InputSystem.settings.editorInputBehaviorInPlayMode = inputBehaviour;

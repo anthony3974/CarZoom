@@ -25,6 +25,8 @@ namespace CarGame.Vehicle
         public float revs = 0.15f;
         /// <summary>The smoothed steering position, for the steering wheel.</summary>
         public float wheel;
+        /// <summary>How far down the brake pedal was in the last step.</summary>
+        public float pedal;
 
         public void Step(DriveControls controls, float dt)
         {
@@ -32,6 +34,7 @@ namespace CarGame.Vehicle
             var throttle = Mathf.Clamp01(controls.throttle);
             var brake = Mathf.Clamp01(controls.brake);
             if (brake > 0) throttle = 0;
+            pedal = brake;
 
             v = Speed(v, throttle, brake, dt);
             vx += (steer * Reach(v) - vx) * Response(dt);
