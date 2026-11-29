@@ -44,11 +44,13 @@ namespace CarGame.EditorTools
 
             Handling();
             Tunneling();
+            // How often the traffic leaves a way through is measured by tools/routes.py.
+            TrafficMeasure.SelfTest(Check);
 
             var parked = Drive("parked", Cars, _ => new DriveControls { brake = 1 });
-            var cruise = Drive("cruise", Cars, w => new DriveControls { throttle = w.player.v < 28 ? 1 : 0 });
+            var cruise = Drive("cruise", Cars, TrafficMeasure.Cruiser().Invoke);
             var ram = Drive("flat out, no steering", Cars, _ => new DriveControls { throttle = 1 });
-            var weave = Drive("flat out, weaving", Cars, Weaver);
+            var weave = Drive("flat out, weaving", Cars, TrafficMeasure.Weaver);
             var random = new System.Random(7);
             var held = new DriveControls();
             var wild = Drive("random inputs", Cars, w =>
@@ -156,36 +158,6 @@ namespace CarGame.EditorTools
             }
             Check("no passing through at top speed", problems.Count == 0, problems.Count == 0 ? "4 offsets" : string.Join("; ", problems));
         }
-
-        /// <summary>A simple good driver: heads for the lane with the most room.</summary>
-        internal static DriveControls Weaver(DriveWorld world)
-        {
-            var player = world.player;
-            var current = RoadModel.NearestLane(player.x);
-            var best = current;
-            var room = Room(world, current) + 15;
-            foreach (var lane in new[] { current - 1, current + 1 })
-            {
-                if (lane < 0 || lane >= RoadModel.Lanes || Beside(world, lane)) continue;
-                var r = Room(world, lane);
-                if (r > room) { room = r; best = lane; }
-            }
-            var controls = new DriveControls
-            {
-                steer = Mathf.Clamp((RoadModel.LaneX(best) - player.x) * 1.2f, -1, 1),
-                throttle = 1,
-            };
-            var ahead = Room(world, current);
-            if (best == current && ahead < player.v * 0.5f) { controls.throttle = 0; controls.brake = 0.6f; }
-            return controls;
-        }
-
-        static float Room(DriveWorld world, int lane) => world.traffic
-            .Where(c => Mathf.Abs(c.x - RoadModel.LaneX(lane)) < 2 && c.s > world.player.s)
-            .Select(c => (float)(c.s - world.player.s) - 4.6f).DefaultIfEmpty(400).Min();
-
-        static bool Beside(DriveWorld world, int lane) => world.traffic
-            .Any(c => Mathf.Abs(c.x - RoadModel.LaneX(lane)) < 2 && c.s - world.player.s > -7 && c.s - world.player.s < 9);
 
         static Tally Drive(string name, int cars, Func<DriveWorld, DriveControls> driver)
         {

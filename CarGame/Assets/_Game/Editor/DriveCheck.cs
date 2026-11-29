@@ -160,7 +160,7 @@ namespace CarGame.EditorTools
         {
             var game = Object.FindFirstObjectByType<DrivingGame>();
             var rig = game.cameraRig;
-            game.autopilot = SimCheck.Weaver;
+            game.autopilot = TrafficMeasure.Weaver;
             var begin = game.World.player.s;
 
             foreach (var mode in new[] { CameraMode.Chase, CameraMode.Cockpit })

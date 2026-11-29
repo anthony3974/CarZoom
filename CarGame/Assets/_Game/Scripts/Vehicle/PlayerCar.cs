@@ -33,19 +33,41 @@ namespace CarGame.Vehicle
             var brake = Mathf.Clamp01(controls.brake);
             if (brake > 0) throttle = 0;
 
-            var pull = Acceleration * (1 - Mathf.Pow(Mathf.Clamp01(v / TopSpeed), 1.5f));
-            var drag = (1 - throttle) * (0.35f + 0.00025f * v * v);
-            v = Mathf.Clamp(v + (throttle * pull - brake * Braking - drag) * dt, 0, TopSpeed);
-
-            // No sliding sideways when standing still; a little calmer near top speed.
-            var reach = Mathf.Min(v * 0.30f, MaxSideSpeed) * Mathf.Lerp(1, 0.85f, Mathf.InverseLerp(45, TopSpeed, v));
-            vx += (steer * reach - vx) * (1 - Mathf.Exp(-dt / SideResponse));
+            v = Speed(v, throttle, brake, dt);
+            vx += (steer * Reach(v) - vx) * Response(dt);
             wheel += (steer - wheel) * (1 - Mathf.Exp(-dt / 0.08f));
 
             s += v * dt;
             x += vx * dt;
             Gearbox(dt);
         }
+
+        // The handling, shared with the route checker.
+
+        /// <summary>The forward speed after a step with these pedals.</summary>
+        public static float Speed(float v, float throttle, float brake, float dt) =>
+            Mathf.Clamp(v + (throttle * Pull(v) - brake * Braking - (1 - throttle) * Drag(v)) * dt, 0, TopSpeed);
+
+        /// <summary>The throttle that keeps a speed.</summary>
+        public static float Holding(float v) => Drag(v) / (Pull(v) + Drag(v));
+
+        static float Pull(float v)
+        {
+            var share = Mathf.Clamp01(v / TopSpeed);
+            return Acceleration * (1 - share * Mathf.Sqrt(share));
+        }
+
+        static float Drag(float v) => 0.35f + 0.00025f * v * v;
+
+        /// <summary>
+        /// The sideways speed full steering leads to. No sliding sideways when standing still; a
+        /// little calmer near top speed.
+        /// </summary>
+        public static float Reach(float v) =>
+            Mathf.Min(v * 0.30f, MaxSideSpeed) * Mathf.Lerp(1, 0.85f, Mathf.InverseLerp(45, TopSpeed, v));
+
+        /// <summary>How much of the way to that speed one step goes.</summary>
+        public static float Response(float dt) => 1 - Mathf.Exp(-dt / SideResponse);
 
         void Gearbox(float dt)
         {

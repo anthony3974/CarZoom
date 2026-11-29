@@ -154,12 +154,75 @@ Asked for: a drivable car and traffic AI in a peaceful mode first: no death, sco
 - **Not measured on the phone** (none connected): frame rate, thermals, real touch feel. A Linux build of the phone tier held 60 fps on the PC's graphics card, which says little about the phone.
 - Missing from Phase 2: sound, score, crash, traffic variants (traffic is repainted copies of the hero car, same plate), motion blur, 10 minute sessions.
 
+### Phone playtest, 2026-11-27 (0.2.0)
+
+- Verdict: "really good".
+- Problem: three cars side by side with little room around them. **It must always be possible to weave through.**
+- Why it can happen now: `TrafficAI.OpenWalls` only reacts after three cars are already level, `Closes` only blocks lane changes (not drifting level through lane speed differences), and `SimCheck` still passes with the road closed for up to 8 s weaving or 12 s cruising.
+- Asked for: 3 car models in total, and traffic control that is dense but always leaves a gap (below).
+
+### Traffic control: dense, always a way through
+
+Checker and baseline built 2026-11-28 (below); the controller is not built. Expected to be tricky, so the test came first.
+
+**Rule:** at any moment there is a route through the traffic ahead that the player can actually drive. A momentary gap that cannot be reached does not count.
+
+**Build order**
+1. Checker (headless, in `SimCheck`): from the player's position, speed and steering limits, search forward in time for a route through the predicted traffic. It must catch three abreast and staggered (diagonal) walls. Self-test: planted walls fail, planted gaps pass.
+2. Measure today's traffic with it: share of time with no route, longest such spell, cars within 200 m ahead. This is the baseline.
+3. Controller: prevent walls before they form, instead of breaking them up afterwards. Candidate: keep a route reserved ahead of the player; cars adjust speed or hold a lane change so they never fill it. The route may move between lanes, so it still takes weaving.
+4. Raise density while the checker stays clean. Placement and recycling (`DriveWorld`) follow the same rule.
+5. Playtest on the phone; tune gap size and density.
+
+**Limits**
+- Traffic corrections must look like normal driving: no teleporting, sudden braking or jumps in view.
+- A bump may disturb the guarantee; a route must be back within 2 s (proposed).
+- Denser traffic may need more than 20 cars: measure the phone frame rate before raising the count.
+
+**Pass (proposed numbers)**
+- 1000 seeded drives, outside the 2 s after a bump: road check never closed for cruising, weaving, random and checker-following drivers; the checker-following driver always has a route from its position (revised 2026-11-28).
+- At least 1.5 times today's cars within 200 m ahead.
+- Playtest: always weavable, and it still feels dense.
+
+**Decided 2026-11-28:** no braking needed up to 150 km/h, braking (down to 150) allowed above that.
+
+### Route checker and baseline, 2026-11-28
+
+Build order steps 1 and 2. The traffic AI is unchanged.
+
+- Code: `Editor/RouteCheck.cs` (checker), `Editor/TrafficMeasure.cs` (self-test, drivers, measurement). `PlayerCar` now exposes its handling formulas so the checker uses the same ones.
+- Run: `tools/routes.py` (self-test and 40 drives per driver), `--selftest`, `--seeds N`. It uses the editor's compiler and .NET runtime without starting the editor. `SimCheck` runs the self-test too; all its checks passed in headless Unity.
+- Method: predict traffic 7 s ahead, then search steering and pedals every 0.2 s with 0.25 m side and 0.5 m end margins.
+- Choices made while building, open to change:
+  - The gap between an outer-lane car and the barrier (about 0.8 m to spare) does not count as a way through. Without this, three abreast passed.
+  - A route must reach 130 km/h in good time, so queueing behind a wall counts as no route.
+  - Lifting off the throttle is not a choice below 150 km/h: the search holds speed or accelerates.
+- Two measures: **from player** (the player's actual position and speed, 0.2 s reaction) and **road** (a driver at 130–150 km/h starting 25 m behind the player, any lane: judges the traffic, not the driving).
+- A finer search (about 7 times the states) agreed with an earlier, slightly coarser setting on 239 of 240 checks.
+
+Baseline: 40 drives of 120 s per driver, judged every 0.5 s, leaving out 2 s after a bump.
+
+| Driver | Judged | No route from player | Longest | Road closed | Longest | Drives with road closed | Cars within 200 m | Bumps/min | km/h |
+|---|---|---|---|---|---|---|---|---|---|
+| Cruising | 87% | 13.7% | 40.5 s | 5.8% | 7.5 s | 38/40 | 7.08 | 3.1 | 100 |
+| Weaving | 83% | 14.8% | 6.0 s | 8.0% | 5.0 s | 39/40 | 7.74 | 5.0 | 143 |
+| Random | 56% | 23.5% | 6.0 s | 4.5% | 3.0 s | 38/40 | 6.05 | 17.3 | 62 |
+| Following the checker | 97% | 9.9% | 5.5 s | 4.9% | 7.0 s | 37/40 | 7.50 | 0.6 | 128 |
+
+- The search hit its size limit 191 times (roughly 0.3% of checks); those count as no route.
+- The 40.5 s stretch (seed 37) is the cruising driver pushing against the bumper of the car ahead while the road check says open. "From player" includes such self-made traps.
+- Not yet separated for the checker-following driver: traffic closing in, the 7 s horizon, and lane changes the prediction does not foresee.
+
+**Decided 2026-11-28:** the pass mark is the road check clean for all drivers, and from-player clean for the checker-following driver. A driver who never steers traps themselves, so from-player is not required of the others.
+
 ### Next session
-1. Play it on the phone: steering feel, button size, traffic density, frame rate (`adb logcat | grep PERF`).
-2. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
-3. Engine audio (section 10), then traffic variants.
-4. Score and crash mode, kept separate from the peaceful mode.
-5. Optional: darken look A toward the reference.
+1. Traffic control: the controller (build order step 3). Checker and baseline are done.
+2. Two more car models, 3 in total.
+3. Phone frame rate (`adb logcat | grep PERF`) with the new traffic.
+4. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
+5. Engine audio (section 10).
+6. Score and crash mode, kept separate from the peaceful mode.
+7. Optional: darken look A toward the reference.
 
 Known limits:
 - Command-line renders before iter07 (including the iter05 set) had no post processing: a bug, now fixed and checked.
@@ -204,7 +267,8 @@ Known limits:
 - [x] Straight 3–4 lane road, looping, one environment, night
 - [x] Player car: accelerate, brake, steer; chase and cockpit cameras with speed FOV; live cluster and steering wheel
 - [ ] Motion smear on passing traffic and near roadside (motion blur PC; edge or stretched effect phone)
-- [ ] At least 3 traffic variants made **from parameter files only**, with LODs
+- [ ] 3 car models in total: the current sedan plus 2 new ones, made **from parameter files only**, with LODs, used as traffic
+- [ ] Traffic control: dense, always a drivable route (see "Traffic control" above)
 - [ ] Pooled traffic, crash detection, near-miss detection
 - [ ] Score (distance × speed multiplier + near miss), local best, restart
 - [ ] Road reflections on both tiers, bloom, tonemapping
@@ -215,7 +279,7 @@ Known limits:
 - 10 minute session on each device: 0 crashes, 0 exceptions. Frame rate targets apply in both cameras.
 - PC: 4K output, average ≥ 120 fps, 1% low ≥ 100 fps.
 - Phone: ≥ 60 fps average, 1% low ≥ 50 fps, no sustained drop in minute 10.
-- Automated test over 1000 seeded runs: a drivable gap always exists.
+- Automated test over 1000 seeded runs: a drivable route always exists (details in "Traffic control" above).
 - No tunneling through traffic at 300 km/h at 30, 60 and 180 fps.
 - No visible road or traffic pop-in at top speed.
 - Retry after a crash takes under 2 s.
@@ -224,7 +288,7 @@ Known limits:
 ### Phase 3: arcade polish and variety
 
 - [ ] Optional PC tier: screen-space reflections (custom or open-source renderer feature; check licence)
-- [ ] 8+ traffic vehicles including van and truck; color variation
+- [ ] Traffic color variation (stays at 3 car models; replaces the earlier 8+ vehicles with van and truck)
 - [ ] Traffic lane changes with indicators
 - [ ] Near-miss combo, optional boost, camera shake, speed lines, crash sequence
 - [ ] Wind, tire, pass-by, crash and UI sounds; shift sounds
@@ -287,7 +351,7 @@ Assembly definitions: `Game.Runtime`, `Game.Editor`, `Game.Tests`. Builds: IL2CP
 - Player stays near world origin; objects render at `s - playerS`. No floating-point drift.
 - Fixed pools per variant, no runtime `Instantiate`. Max active: 30 PC, 20 phone.
 - Spawn 300–400 m ahead (hidden by fog), recycle 40 m behind.
-- Seeded spawner. Rejects any pattern with no gap reachable at current speed.
+- Seeded spawner and traffic control keep a drivable route open at all times (section 3, "Traffic control").
 - AI: constant speed and keep-distance; lane changes in Phase 3.
 
 ### Road streaming
