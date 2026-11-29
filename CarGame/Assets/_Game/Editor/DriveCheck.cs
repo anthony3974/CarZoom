@@ -327,8 +327,22 @@ namespace CarGame.EditorTools
             while (step.MoveNext()) yield return null;
             step = Run(Press(Key.Enter));
             while (step.MoveNext()) yield return null;
-            Check("Enter on PLAY starts the game", game.Menu.Current == GameMenu.Page.None && !game.cameraRig.showcase,
+            Check("Enter on PLAY offers the modes", game.Menu.Current == GameMenu.Page.Modes && game.cameraRig.showcase &&
+                GameMode.All.All(m => game.Menu.Centre(m.name) != null) && game.Menu.Centre("BACK") != null,
                 $"{game.Menu.Current}");
+            var s = player.s;
+            var drive = Wait(1);
+            while (drive.MoveNext()) yield return null;
+            Check("the car drives itself behind the modes", player.s - s > 10, $"{player.s - s:F0} m in 1 s");
+            step = Run(Press(Key.Escape));
+            while (step.MoveNext()) yield return null;
+            Check("Escape leaves the modes", game.Menu.Current == GameMenu.Page.Title, $"{game.Menu.Current}");
+            step = Run(Press(Key.Enter));
+            while (step.MoveNext()) yield return null;
+            step = Run(Press(Key.Enter));
+            while (step.MoveNext()) yield return null;
+            Check("Enter on ARCADE starts the game", game.Menu.Current == GameMenu.Page.None && !game.cameraRig.showcase &&
+                game.Mode == GameMode.Arcade, $"{game.Menu.Current}, {game.Mode.name}");
             InputSystem.RemoveDevice(keyboard);
             yield return "playing";
 
@@ -351,7 +365,9 @@ namespace CarGame.EditorTools
                 game.Menu.Centre("PLAY") != null && game.Menu.Centre("QUIT") != null, $"{game.Menu.Current}");
             step = Run(Press(Key.Space));
             while (step.MoveNext()) yield return null;
-            var s = player.s;
+            step = Run(Press(Key.Space));
+            while (step.MoveNext()) yield return null;
+            s = player.s;
             var settle = Wait(2);
             while (settle.MoveNext()) yield return null;
             Check("playing again", game.Menu.Current == GameMenu.Page.None && player.s > s, $"{game.Menu.Current}");
@@ -385,8 +401,17 @@ namespace CarGame.EditorTools
 
             var step = TapItem("PLAY");
             while (step.MoveNext()) yield return null;
-            Check("tapping PLAY starts the game", game.Menu.Current == GameMenu.Page.None && !game.cameraRig.showcase,
+            Check("tapping PLAY offers the modes", game.Menu.Current == GameMenu.Page.Modes && game.cameraRig.showcase,
                 $"{game.Menu.Current}");
+            step = TapItem("BACK");
+            while (step.MoveNext()) yield return null;
+            Check("tapping BACK leaves the modes", game.Menu.Current == GameMenu.Page.Title, $"{game.Menu.Current}");
+            step = TapItem("PLAY");
+            while (step.MoveNext()) yield return null;
+            step = TapItem("ARCADE");
+            while (step.MoveNext()) yield return null;
+            Check("tapping ARCADE starts the game", game.Menu.Current == GameMenu.Page.None && !game.cameraRig.showcase &&
+                game.Mode == GameMode.Arcade, $"{game.Menu.Current}, {game.Mode.name}");
             InputSystem.RemoveDevice(screen);
             yield return "playing";
 
@@ -404,6 +429,8 @@ namespace CarGame.EditorTools
             Check("MAIN MENU returns to the start screen", game.Menu.Current == GameMenu.Page.Title && game.cameraRig.showcase,
                 $"{game.Menu.Current}");
             step = TapItem("PLAY");
+            while (step.MoveNext()) yield return null;
+            step = TapItem("ARCADE");
             while (step.MoveNext()) yield return null;
             var s = game.World.player.s;
             var settle = Wait(2);

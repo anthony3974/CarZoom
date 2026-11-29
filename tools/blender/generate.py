@@ -44,14 +44,22 @@ def cockpit(body, grid, density):
     return interior.bake_light(cabin), interior.bake_light(interior.steering_wheel(density))
 
 
+MIRROR_GLASS = (0.188, 0.096)
+
+
+def side_mirrors(body):
+    """(name, centre, normal) of the glass in each door mirror."""
+    center = details.mirror_center(body)
+    for name, side, normal in (("Mirror_L", 1, (-1.0, -0.04, 0.0)), ("Mirror_R", -1, (-1.0, 0.05, 0.0))):
+        yield name, np.array([center[0] - details.MIRROR_BACK - 0.003, side * center[1], center[2]]), normal
+
+
 def screens_and_mirrors(body, root):
     """Single-detail objects that receive textures in Unity."""
     objects, anchors = dict(interior.screens()), {}
     objects["Mirror_Rear"] = interior.rear_mirror()[1]
-    center = details.mirror_center(body)
-    for name, side, normal in (("Mirror_L", 1, (-1.0, -0.04, 0.0)), ("Mirror_R", -1, (-1.0, 0.05, 0.0))):
-        at = np.array([center[0] - details.MIRROR_BACK - 0.003, side * center[1], center[2]])
-        objects[name] = interior._quad(at, (0.188, 0.096), normal, "MirrorGlass")
+    for name, at, normal in side_mirrors(body):
+        objects[name] = interior._quad(at, MIRROR_GLASS, normal, "MirrorGlass")
         anchors[name] = {"position": unity(at), "normal": unity(np.array(normal) / np.linalg.norm(normal))}
     for name, mesh in objects.items():
         exporter.make_object(name, mesh.transformed(TO_BLENDER), root)
@@ -62,6 +70,8 @@ def screens_and_mirrors(body, root):
 
 def build_car(params, root):
     body = Body(params)
+    # Only the player's car has a cockpit; traffic cars are exterior only.
+    hero = params["interior"]
     name = params["name"]
     w = params["wheel"]
     meta = {"lod_triangles": [], "anchors": {}}
@@ -76,15 +86,18 @@ def build_car(params, root):
     for lod, density in enumerate(LOD_DENSITY):
         shell, grid = body.build(density)
         extra = Mesh()
-        half = details.half_details(grid)
+        half = details.half_details(grid, params["details"])
         half.extend(details.mirror(body))
         extra.extend(half).extend(half.mirrored_y())
         hardware, plate_anchor, tips = details.rear_hardware(body, grid)
         extra.extend(hardware)
+        if not hero:
+            for _, at, normal in side_mirrors(body):
+                extra.extend(interior._quad(at, MIRROR_GLASS, normal, "Glass"))
         if lod < 2:
             extra.extend(plate_lettering(params["plate_text"], plate_anchor))
         tire = wheel.build(params, density)
-        inside = cockpit(body, grid, density) if lod < 2 else None
+        inside = cockpit(body, grid, density) if hero and lod < 2 else None
 
         objects = [exporter.make_object(f"Body_LOD{lod}", shell.transformed(TO_BLENDER), root),
                    exporter.make_object(f"Details_LOD{lod}", extra.transformed(TO_BLENDER), root)]
@@ -112,20 +125,20 @@ def build_car(params, root):
             meta["anchors"]["Plate"] = [float(c) for c in TO_BLENDER @ np.array(plate_anchor)]
             meta["anchors"]["Exhausts"] = [[float(c) for c in TO_BLENDER @ np.array(t)] for t in tips]
             rear_rings, front_rings = grid.end_rings("rear"), grid.end_rings("front")
-            tail_ring = min(rear_rings, key=lambda k: abs(grid.info[k]["t"] - 0.15))
-            head_ring = min(front_rings, key=lambda k: abs(grid.info[k]["t"] - 0.12))
-            tail = grid.sample(tail_ring, grid.row("S3", 0.35), 0.02)
-            head = grid.sample(head_ring, grid.row("S3", 0.45), 0.02)
-            meta["tail_lamp"] = unity(tail)    # left lamp; the right one is mirrored in x
-            meta["head_lamp"] = unity(head)
-    meta["mirrors"] = screens_and_mirrors(body, root)
-    meta["eye"] = unity(interior.EYE)
+            # The left lamp of each pair; the right one is mirrored in x.
+            for key, rings in (("tail", rear_rings), ("head", front_rings)):
+                spec = params["details"]["anchors"][key]
+                ring = min(rings, key=lambda k: abs(grid.info[k]["t"] - spec["t"]))
+                meta[f"{key}_lamp"] = unity(grid.sample(ring, grid.row(*spec["row"]), 0.02))
+    if hero:
+        meta["mirrors"] = screens_and_mirrors(body, root)
+        meta["eye"] = unity(interior.EYE)
     for obj in bpy.data.objects:
         if obj.type == "MESH" and obj.name.startswith(("Screen_", "Mirror_")):
             hasher.update(obj.name.encode())
             hasher.update(np.round([c for v in obj.data.vertices for c in v.co], 5).tobytes())
-    meta.update(name=name, vertex_hash=hasher.hexdigest(), blender=bpy.app.version_string,
-                dimensions_target=params["dimensions"], paint=params["paint"]["color"])
+    meta.update(name=name, vertex_hash=hasher.hexdigest(), blender=bpy.app.version_string, interior=hero,
+                dimensions_target=params["dimensions"], paint=params["paint"]["color"], **params["unity"])
     return meta
 
 

@@ -10,6 +10,8 @@ namespace CarGame.Rendering
         public Renderer[] interiorLow = new Renderer[0];
         public Renderer mirrorRear, mirrorLeft, mirrorRight;
         public Vector3 mirrorLeftPosition, mirrorRightPosition;
+        /// <summary>The right-hand indicator lamps; the left ones are mirrored in x.</summary>
+        public Vector3 indicatorRear, indicatorFront;
 
         /// <summary>Shows one cockpit detail level, or none (traffic and chase view).</summary>
         public void ShowInterior(bool visible, bool lowDetail = false)

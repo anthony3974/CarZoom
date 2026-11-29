@@ -182,6 +182,10 @@ class Body:
         rows = []
         for index, (seg, fracs) in enumerate(SEGMENTS):
             keep = KEEP[seg]
+            # A tall segment may ask for extra rows, so that its facets stay as small as elsewhere.
+            parts = self.p.get("refine", {}).get(seg, 1)
+            if parts > 1:
+                fracs = [a + (b - a) * i / parts for a, b in zip(fracs, fracs[1:]) for i in range(parts)] + [1]
             if density < 1:
                 step = max(int(round(1 / density)), 2)
                 inner = [f for i, f in enumerate(fracs) if f not in keep and i % step == 0]
@@ -195,12 +199,14 @@ class Body:
     def stations(self, density):
         g = self.p["glass"]
         must = [self.x_rear, self.x_front,
-                g["side"]["x_rear"], g["side"]["x_front"], *g["side"]["b_pillar"],
+                g["side"]["x_rear"], g["side"]["x_front"], *(x for pillar in g["side"]["pillars"] for x in pillar),
                 g["windshield"]["x_rear"] - 0.03, g["windshield"]["x_rear"],
-                g["windshield"]["x_front"], g["windshield"]["x_front"] + 0.03, g["windshield"]["x_front"] + 0.09,
-                g["rear_window"]["x_rear"] - 0.03, g["rear_window"]["x_rear"],
-                g["rear_window"]["x_front"], g["rear_window"]["x_front"] + 0.03,
-                -2.02, 1.93]
+                g["windshield"]["x_front"], g["windshield"]["x_front"] + 0.03, g["windshield"]["x_front"] + 0.09]
+        # A tail that carries its window in the end face has no rear window in the roof.
+        if "rear_window" in g:
+            must += [g["rear_window"]["x_rear"] - 0.03, g["rear_window"]["x_rear"],
+                     g["rear_window"]["x_front"], g["rear_window"]["x_front"] + 0.03]
+        must += [self.p["zones"]["rear_x"], self.p["zones"]["front_x"]]
         optional = []
         arch = self.p["arch"]
         count = max(int(round(32 * density)), 12)
@@ -308,38 +314,24 @@ class Body:
         g = self.p["glass"]
         if seg[0] == "U":
             return "WellBlack"
-        rear = zone == "rear" or (zone == "body" and x < -2.02)
-        front = zone == "front" or (zone == "body" and x > 1.93)
-        if rear:
-            if seg == "S1" and f < 0.76:
-                return "TrimBlack"
-            corner = (seg == "S2" and f > 0.65) or (seg == "S3" and f < 0.70)
-            if corner and t < 0.50:
-                return "LampRed"
-            if seg == "S3" and f < 0.35 and zone == "rear":
-                return "LampRed"
-        if front:
-            lens = (seg == "S2" and f > 0.65) or (seg == "S3" and f < 0.70)
-            if lens and t < 0.40:
-                return "HeadLens"
-            # One full-width lower intake and a slim grille between the lamps.
-            if seg == "S1" and (f < 0.12 or (zone == "front" and f < 0.76)):
-                return "TrimBlack"
-            if seg == "S2" and zone == "front" and t >= 0.40 and f > 0.38:
-                return "TrimBlack"
+        for end, beyond in (("rear", x < self.p["zones"]["rear_x"]), ("front", x > self.p["zones"]["front_x"])):
+            if zone == end or (zone == "body" and beyond):
+                for region in self.p["end_regions"][end]:
+                    if self._covers(region, seg, f, zone == end, t):
+                        return region["material"]
         if seg == "S1" and f < 0.12:
             return "TrimBlack"
         if seg == "S4" and zone == "body":
             side = g["side"]
             if side["x_rear"] < x < side["x_front"]:
-                if side["b_pillar"][0] < x < side["b_pillar"][1] and 0.06 < f < 0.93:
+                if any(a < x < b for a, b in side["pillars"]) and 0.06 < f < 0.93:
                     return "TrimBlack"
                 if 0.10 < f < 0.88:
                     return "Glass"
                 if 0.06 < f < 0.93:
                     return "TrimBlack"
         if seg == "S5" and zone == "body":
-            for key in ("windshield", "rear_window"):
+            for key in (k for k in ("windshield", "rear_window") if k in g):
                 a, b = g[key]["x_rear"], g[key]["x_front"]
                 if a < x < b and f > 0.07:
                     return "Glass"
@@ -348,6 +340,15 @@ class Body:
             if g["windshield"]["x_front"] < x < g["windshield"]["x_front"] + 0.09 and f > 0.07:
                 return "TrimBlack"
         return "Paint"
+
+    @staticmethod
+    def _covers(region, seg, f, on_cap, t):
+        """Whether an end region holds a face. "rows" gives the open range of fractions taken in
+        each segment; "cap_only" leaves out the body stations next to the end; t runs from 0 at
+        the corner to 1 on the centre line."""
+        low, high = region["rows"].get(seg, (0, 0))
+        return (low < f < high and (on_cap or not region.get("cap_only")) and
+                t < region.get("t_max", 2) and t >= region.get("t_min", 0))
 
     def build(self, density=1.0):
         """Return (watertight shell Mesh, half grid) for one level of detail."""

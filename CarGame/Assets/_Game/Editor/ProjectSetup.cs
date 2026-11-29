@@ -16,8 +16,8 @@ namespace CarGame.EditorTools
         public const int LampLayer = 11;      // street lamps: left out of the planar reflection at speed
 
         /// <summary>Raise both for every release: F-Droid refuses a version it already has.</summary>
-        public const string Version = "0.3.0";
-        public const int VersionCode = 3;
+        public const string Version = "0.4.0";
+        public const int VersionCode = 4;
 
         public static void Apply()
         {

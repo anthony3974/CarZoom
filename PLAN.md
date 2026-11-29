@@ -264,14 +264,66 @@ Asked for: a start menu with play and quit, in the style of My City's. **Release
 - `TitleDriver`: no bumps in 500 simulated 5-minute drives. After a rough drive, going back to the main menu can bump a car in the first 10 s, and 9 of 500 settled at 54 km/h.
 - `SimCheck` still fails **a weaving driver gets through** (see "Row traffic").
 
+### Crash counter (planned 2026-11-29, not built)
+
+Asked for: count every time the player hits a car.
+
+- Counts: contact between the player's car and a traffic car. One contact counts once, however long the cars stay touching.
+- Does not count: barriers, traffic hitting traffic, and the self-driving car on the start screen.
+- `DriveWorld.hits` cannot be used as it is: it includes hard barrier hits and skips touches under 1.5 m/s or soon after the last one (`Collisions`). The counter needs its own count.
+- To decide when building: where the number shows, and when it resets.
+
+### Game modes (mode screen released in 0.4.0, 2026-11-29, versionCode 4)
+
+Asked for: the current mode is a finished game in its own right; make the main menu offer modes, and add new ones as they come up.
+
+- **PLAY** on the start screen opens **CHOOSE A MODE**; picking a mode starts it. BACK, Esc, gamepad B or Android back returns. The car keeps driving itself behind both screens.
+- The current peaceful drive is **ARCADE**, the only mode so far. Only built modes are listed.
+- Code: `Core/GameMode` holds the list (name and one line of description); `DrivingGame.Mode` is the one being played. No mode has rules of its own yet.
+- Checks: `DriveCheck` (PC and phone tier) passes with the new screen. Mode screen looked at in the Linux build at 1080p; clicks and touch on a real device are untried.
+
+**Planned modes** (rules are proposals, to settle before each is built)
+
+| Mode | Goal | Ends | Score | To decide |
+|---|---|---|---|---|
+| Time attack | Cover a set distance as fast as possible | At the finish | Time | Distance (3 km?); any penalty beyond the speed a bump costs |
+| No collisions | Get as far as possible without touching a car | First touch | Distance | Whether barriers count. Meaning confirmed 2026-11-29: avoid hitting anything |
+| Survival | Last as long as possible while traffic gets harder | Third hit (health bar?) | Distance | Number of hits; what gets harder (speed, density) |
+| Close calls (suggested by Claude) | Pass cars closely at speed; a chain raises a multiplier, a touch breaks it | 2 minute clock | Points | How close counts; minimum speed |
+
+**Shared work, built with the first mode that needs it**
+- A fresh run when the mode is picked (Arcade carries on from the start screen's drive).
+- Clock, distance or score on screen; a results screen with RETRY and MAIN MENU; a local best per mode.
+- A count of the player's own hits (see "Crash counter").
+- The route through traffic is only guaranteed as measured in "Row traffic"; check it again for any mode that ends on a hit or raises speed or density.
+
+### Three car models (released in 0.4.0, 2026-11-29)
+
+Asked for: two more models, a low-height van and a hatchback.
+
+| Model | Length x width x height | Tail lamps | Triangles LOD0 / 1 / 2 |
+|---|---|---|---|
+| Sedan (player and traffic) | 4.55 x 1.82 x 1.42 m | Full-width bar | 98k / 48k / 19k |
+| Hatchback | 4.30 x 1.80 x 1.50 m | L-shaped corner lamps | 71k / 32k / 18k |
+| Low-roof van | 4.58 x 1.86 x 1.84 m | Tall vertical lamps, window in the tailgate | 85k / 36k / 20k |
+
+- Traffic takes the three in turn: 7 vans, 7 hatchbacks and 6 sedans among the 20 cars. Traffic cars have no interior.
+- One parameter file per car in `tools/blender/params/`. Positions that were fixed in the code for the sedan (lamps, end regions, shut lines, mirrors, plate, exhausts, indicators) now come from that file. The sedan's vertex hash is unchanged by the move.
+- New in the generator: `refine` adds section rows to a tall segment (the van's windows), and a side window may have several pillars.
+- `tools/run.py` generates and checks every car, then renders them all (`renders/iter16`). All checks pass, including surfcheck for each car. `DriveCheck` (PC and phone tier) passes.
+- **All three share one collision box** (4.58 x 1.86 m, `RoadModel`). Bumping the hatchback end to end leaves about 14 cm of air at each end.
+- **Over the traffic triangle budgets** in section 5, as the sedan already was. Phone frame rate not measured.
+- **Awaiting your judgement of the looks.**
+
 ### Next session
-1. Playtest 0.3.0 on the phone (build order step 5); settle the two traffic decisions above.
-2. Two more car models, 3 in total.
+1. Playtest 0.4.0 on the phone (build order step 5); settle the two traffic decisions above.
+2. Judge the hatchback and van in game.
 3. Phone frame rate (`adb logcat | grep PERF`) with the new traffic.
 4. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
 5. Engine audio (section 10).
-6. Score and crash mode, kept separate from the peaceful mode.
+6. First new mode (see "Game modes"); it replaces the earlier "score and crash mode".
 7. Optional: darken look A toward the reference.
+8. Crash counter (above).
 
 Known limits:
 - Command-line renders before iter07 (including the iter05 set) had no post processing: a bug, now fixed and checked.
@@ -279,7 +331,7 @@ Known limits:
 - Exposure: reference frames are 60–70% under 5% brightness. Measured (chase / cockpit): neutral 28 / 26, A 43 / 53, B 62 / 71, C 54 / 68.
 - Cockpit field of view (72° vertical) is our own setting, chosen to fit both side mirrors.
 - Not built from the reference: [unsure] items; also glass droplets, wipers, double yellow line, letterbox, trees, flyovers, pylons, tunnel, motion smear (Phase 2).
-- Traffic in the test scene are repainted copies of the hero car.
+- Traffic repeats three models in four colours; copies of a model share its number plate.
 
 **Sign-off checkpoint:** stop after the first test car renders at night in both camera views and wait for you.
 
@@ -316,7 +368,7 @@ Known limits:
 - [x] Straight 3–4 lane road, looping, one environment, night
 - [x] Player car: accelerate, brake, steer; chase and cockpit cameras with speed FOV; live cluster and steering wheel
 - [ ] Motion smear on passing traffic and near roadside (motion blur PC; edge or stretched effect phone)
-- [ ] 3 car models in total: the current sedan plus 2 new ones, made **from parameter files only**, with LODs, used as traffic
+- [x] 3 car models in total: the current sedan plus 2 new ones, made **from parameter files only**, with LODs, used as traffic (see "Three car models"; your sign-off pending)
 - [ ] Traffic control: dense, always a drivable route (see "Traffic control" above)
 - [ ] Pooled traffic, crash detection, near-miss detection
 - [ ] Score (distance × speed multiplier + near miss), local best, restart

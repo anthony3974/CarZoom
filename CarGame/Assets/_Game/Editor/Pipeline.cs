@@ -11,7 +11,8 @@ using UnityEngine.Rendering.Universal;
 namespace CarGame.EditorTools
 {
     /// <summary>
-    /// Command line entry: import car, build prefab and night scene, render PNGs, run render checks.
+    /// Command line entry: import the cars, build prefabs and night scene, render PNGs, run render checks.
+    /// -carName is the player's car; every generated car without a cockpit joins it as traffic.
     /// Unity -batchmode -quit -executeMethod CarGame.EditorTools.Pipeline.Run -carName testcar -renderOut DIR
     /// </summary>
     public static class Pipeline
@@ -70,12 +71,19 @@ namespace CarGame.EditorTools
             ProjectSetup.Apply();
             ConfigureQuality();
             AssetDatabase.Refresh();
-            AssetDatabase.ImportAsset($"{CarAssets.Generated}/{car}.fbx", ImportAssetOptions.ForceUpdate);
-            var prefab = CarAssets.BuildPrefab(car);
-            var import = CarAssets.CheckImport(car, prefab);
-            Check("import (axes, pivots, mirrors, interior, no lights on car)", import == "OK", import);
+            var others = Directory.GetFiles(CarAssets.Generated, "*.fbx").Select(Path.GetFileNameWithoutExtension)
+                .Where(name => name != car && !CarAssets.LoadMeta(name).interior).OrderBy(name => name, StringComparer.Ordinal);
+            var models = others.Append(car).Select(name =>
+            {
+                AssetDatabase.ImportAsset($"{CarAssets.Generated}/{name}.fbx", ImportAssetOptions.ForceUpdate);
+                var built = CarAssets.BuildPrefab(name);
+                var import = CarAssets.CheckImport(name, built);
+                Check($"import {name} (axes, pivots, no lights on car; mirrors and interior on the player's)", import == "OK", import);
+                return built;
+            }).ToList();
+            var prefab = models[models.Count - 1];
 
-            var rig = NightScene.Build(prefab);
+            var rig = NightScene.Build(prefab, models);
             NightScene.BakeProbeAndSave();
             // Built after the scene exists: opening a new scene unloads assets held only by code.
             var presets = Looks.Build();
@@ -92,7 +100,8 @@ namespace CarGame.EditorTools
 
             GameViews(rig, presets, output);
             IdentityLookCheck(rig, presets, identity);
-            ExteriorViews(rig, output);
+            ExteriorViews(rig, rig.hero.gameObject, output, "");
+            TrafficViews(rig, models.Where(m => m != prefab), output);
             PhoneViews(rig, output);
 
             rig.looks.Apply(0);
@@ -303,7 +312,21 @@ namespace CarGame.EditorTools
             data.dithering = true;
         }
 
-        static void ExteriorViews(NightScene.Rig rig, string output)
+        /// <summary>The same exterior views of each traffic model, standing where the player's car does.</summary>
+        static void TrafficViews(NightScene.Rig rig, IEnumerable<GameObject> models, string output)
+        {
+            rig.hero.gameObject.SetActive(false);
+            foreach (var model in models)
+            {
+                var car = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                car.GetComponent<LODGroup>().ForceLOD(0);
+                ExteriorViews(rig, car, output, model.name + "_");
+                UnityEngine.Object.DestroyImmediate(car);
+            }
+            rig.hero.gameObject.SetActive(true);
+        }
+
+        static void ExteriorViews(NightScene.Rig rig, GameObject car, string output, string prefix)
         {
             rig.cameraRig.mode = CameraMode.Chase;
             rig.cameraRig.Apply();
@@ -311,7 +334,7 @@ namespace CarGame.EditorTools
             // Only the hero car in frame.
             var traffic = GameObject.Find("Traffic");
             traffic.SetActive(false);
-            var renderers = rig.hero.GetComponentsInChildren<MeshRenderer>(true);
+            var renderers = car.GetComponentsInChildren<MeshRenderer>(true);
             var originals = renderers.ToDictionary(r => r, r => r.sharedMaterials);
             var zebra = Materials.Get("Zebra", "CarZoom/Zebra");
             foreach (var view in Exterior)
@@ -320,9 +343,9 @@ namespace CarGame.EditorTools
                 rig.camera.transform.LookAt(view.at);
                 rig.camera.fieldOfView = view.fov;
                 foreach (var r in renderers)
-                    r.sharedMaterials = originals[r].Select(m => view.zebra && (m.name == "Paint" || m.name == "Glass") ? zebra : m).ToArray();
+                    r.sharedMaterials = originals[r].Select(m => view.zebra && (m.name.StartsWith("Paint") || m.name == "Glass") ? zebra : m).ToArray();
                 Shoot(rig);
-                Save(Path.Combine(output, view.name + ".png"));
+                Save(Path.Combine(output, prefix + view.name + ".png"));
             }
             foreach (var r in renderers) r.sharedMaterials = originals[r];
             traffic.SetActive(true);

@@ -1,5 +1,6 @@
 {
   "name": "testcar",
+  "interior": true,
   "description": "Original compact sport sedan. Not a likeness of any real model. Units: metres. x = forward, y = left, z = up.",
   "dimensions": { "length": 4.55, "width": 1.82, "height": 1.42, "wheelbase": 2.70 },
   "axles": { "front_x": 1.375, "rear_x": -1.325 },
@@ -23,10 +24,49 @@
     "front": { "fillet": 0.140, "fillet_z": 0.040, "bulge": 0.060, "face_offset": [[0.18,0.030],[0.30,0.000],[0.44,0.004],[0.54,0.016],[0.62,0.032],[0.72,0.060]] }
   },
   "glass": {
-    "side": { "x_rear": -1.12, "x_front": 0.78, "b_pillar": [-0.36, -0.27], "c_pillar_slant": 0.22 },
+    "side": { "x_rear": -1.12, "x_front": 0.78, "pillars": [[-0.36, -0.27]], "c_pillar_slant": 0.22 },
     "windshield": { "x_rear": 0.24, "x_front": 0.90 },
     "rear_window": { "x_rear": -1.52, "x_front": -0.98 }
   },
   "paint": { "color": [0.030, 0.180, 0.460] },
-  "plate_text": "CZ-001"
+  "plate_text": "CZ-001",
+  "zones": { "rear_x": -2.02, "front_x": 1.93 },
+  "end_regions": {
+    "rear": [
+      { "material": "TrimBlack", "rows": { "S1": [-1, 0.76] } },
+      { "material": "LampRed", "rows": { "S2": [0.65, 2], "S3": [-1, 0.70] }, "t_max": 0.50 },
+      { "material": "LampRed", "rows": { "S3": [-1, 0.35] }, "cap_only": true }
+    ],
+    "front": [
+      { "material": "HeadLens", "rows": { "S2": [0.65, 2], "S3": [-1, 0.70] }, "t_max": 0.40 },
+      { "material": "TrimBlack", "rows": { "S1": [-1, 0.12] } },
+      { "material": "TrimBlack", "rows": { "S1": [-1, 0.76] }, "cap_only": true },
+      { "material": "TrimBlack", "rows": { "S2": [0.38, 2] }, "cap_only": true, "t_min": 0.40 }
+    ]
+  },
+  "details": {
+    "lamps": [
+      { "mat": "LampRedGlow", "from": { "k": 0 }, "to": { "x": -2.05 }, "rows": [["S3", 0.10], ["S3", 0.24]] },
+      { "mat": "LampRedGlow", "from": { "end": "rear", "t": 0.46 }, "to": { "x": -2.05 }, "rows": [["S3", 0.50], ["S3", 0.62]] },
+      { "mat": "LampRedGlow", "from": { "end": "rear", "t": 0.46 }, "to": { "x": -2.05 }, "rows": [["S2", 0.74], ["S2", 0.83]] },
+      { "mat": "LampRed", "from": { "end": "rear", "t": 0.45 }, "to": { "end": "rear", "t": 0.10 }, "rows": [["S1", 0.62], ["S1", 0.70]], "step": 0.4 },
+      { "mat": "LampWhiteGlow", "from": { "x": 1.97 }, "to": { "end": "front", "t": 0.34 }, "rows": [["S3", 0.38], ["S3", 0.52]] },
+      { "mat": "LampWhiteGlow", "from": { "end": "front", "ring": 3 }, "to": { "end": "front", "t": 0.34 }, "rows": [["S2", 0.72], ["S2", 0.84]] },
+      { "mat": "LampAmber", "from": { "x": 1.97, "offset": -3 }, "to": { "x": 1.97, "offset": 1 }, "rows": [["S2", 0.54], ["S2", 0.62]] }
+    ],
+    "door_lines": [0.80, -0.315, -1.055],
+    "panel_lines": [
+      { "mat": "PanelGap", "from": { "x": -2.04, "at": ["S5", 0.0] }, "to": { "x": -1.58, "at": ["S5", 0.0] }, "rows": [["S4", 0.55], ["S4", 0.63]] },
+      { "mat": "PanelGap", "from": { "x": 1.04, "at": ["S3", 1.0] }, "to": { "x": 1.93, "at": ["S3", 1.0] }, "rows": [["S4", 0.30], ["S4", 0.38]] }
+    ],
+    "handles": [-0.20, -0.93],
+    "mirror_x": 0.84,
+    "plate_z": 0.665,
+    "exhausts": [[-0.52, 0.355, 0.078, 0.047], [0.52, 0.355, 0.078, 0.047]],
+    "anchors": { "tail": { "t": 0.15, "row": ["S3", 0.35] }, "head": { "t": 0.12, "row": ["S3", 0.45] } }
+  },
+  "unity": {
+    "indicator_rear": [0.80, 0.88, -2.30], "indicator_front": [0.74, 0.62, 2.28],
+    "tail_halo": [0.95, 0.55], "tail_bar": true
+  }
 }

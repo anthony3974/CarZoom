@@ -28,6 +28,8 @@ namespace CarGame.Core
         public DriveControls LastControls { get; private set; }
         public GameMenu Menu { get; private set; }
         public bool Paused => Menu && Menu.Current == GameMenu.Page.Pause;
+        /// <summary>The mode being played.</summary>
+        public GameMode Mode => Menu ? Menu.Mode : GameMode.Arcade;
 
         static readonly int TravelId = Shader.PropertyToID("_RoadTravel");
         // The road shaders are at their moving look from this many metres a frame. Staying there at
@@ -54,12 +56,12 @@ namespace CarGame.Core
             hero.Detail(0);
             cluster = cameraRig.car.GetComponent<ClusterDisplay>();
 
-            // The scene holds one car of each colour or so; more are copies of them.
+            // The scene holds a mix of models and colours; more are copies of them, taken in turn.
             var originals = new List<Transform>();
             foreach (Transform car in trafficCars) originals.Add(car);
             for (var i = 0; i < World.traffic.Length; i++)
             {
-                var car = i < originals.Count ? originals[i] : Instantiate(originals[(i * 3 + i / originals.Count) % originals.Count], trafficCars);
+                var car = i < originals.Count ? originals[i] : Instantiate(originals[i % originals.Count], trafficCars);
                 traffic.Add(new CarView(car));
             }
             for (var i = World.traffic.Length; i < originals.Count; i++) originals[i].gameObject.SetActive(false);
@@ -108,7 +110,7 @@ namespace CarGame.Core
             accumulator += step;
             while (accumulator >= DriveWorld.StepTime)
             {
-                if (Menu.Current == GameMenu.Page.Title) controls = TitleDriver.Drive(World);
+                if (Menu.OnStartScreen) controls = TitleDriver.Drive(World);
                 else if (autopilot != null) controls = autopilot(World);
                 World.Step(controls);
                 accumulator -= DriveWorld.StepTime;
@@ -121,7 +123,7 @@ namespace CarGame.Core
         void ShowMenu()
         {
             hud.enabled = !Menu.Open;
-            cameraRig.showcase = Menu.Current == GameMenu.Page.Title;
+            cameraRig.showcase = Menu.OnStartScreen;
         }
 
         /// <summary>Puts everything where it is, part way between the last two steps.</summary>

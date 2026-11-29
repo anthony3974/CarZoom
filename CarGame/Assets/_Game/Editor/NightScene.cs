@@ -338,7 +338,8 @@ namespace CarGame.EditorTools
             return profile;
         }
 
-        static void Traffic(GameObject prefab)
+        /// <summary>The traffic takes the models in turn.</summary>
+        static void Traffic(IReadOnlyList<GameObject> models)
         {
             var parent = new GameObject("Traffic").transform;
             var paints = new Dictionary<string, Color>
@@ -352,13 +353,16 @@ namespace CarGame.EditorTools
                 (3.6f, 13.5f, "red"), (-3.6f, 25f, "white"), (0f, 43f, "red"), (3.6f, 66f, "black"), (-3.6f, 92f, "yellow"),
                 (-3.6f, -13f, "white"), (-3.6f, -34f, "red"), (0f, -27f, "yellow"), (3.6f, -52f, "red"),
             };
-            foreach (var place in places)
+            for (var n = 0; n < places.Length; n++)
             {
-                var car = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-                car.name = "Traffic_" + place.paint;
+                var place = places[n];
+                var model = models[n % models.Count];
+                var car = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                car.name = $"Traffic_{model.name}_{place.paint}";
                 car.transform.SetParent(parent);
                 car.transform.position = new Vector3(place.x, 0, place.z);
-                Object.DestroyImmediate(car.GetComponent<ClusterDisplay>());
+                var cluster = car.GetComponent<ClusterDisplay>();
+                if (cluster) Object.DestroyImmediate(cluster);
                 car.GetComponent<CarAnchors>().ShowInterior(false);
                 car.GetComponent<LODGroup>().ForceLOD(1);
                 var paint = Materials.TrafficPaint(place.paint, paints[place.paint]);
@@ -367,13 +371,13 @@ namespace CarGame.EditorTools
                     if (renderer.gameObject.layer != ProjectSetup.RoadLayer) renderer.gameObject.layer = 0;
                     var materials = renderer.sharedMaterials;
                     for (var i = 0; i < materials.Length; i++)
-                        if (materials[i].name == "Paint") materials[i] = paint;
+                        if (materials[i].name.StartsWith("Paint")) materials[i] = paint;
                     renderer.sharedMaterials = materials;
                 }
             }
         }
 
-        public static Rig Build(GameObject carPrefab)
+        public static Rig Build(GameObject carPrefab, IReadOnlyList<GameObject> trafficModels)
         {
             Directory.CreateDirectory(EnvFolder);
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
@@ -411,7 +415,7 @@ namespace CarGame.EditorTools
             car.name = "Hero";
             car.GetComponent<LODGroup>().ForceLOD(0);
             rig.hero = car.GetComponent<CarAnchors>();
-            Traffic(carPrefab);
+            Traffic(trafficModels);
 
             var volume = new GameObject("PostProcessing").AddComponent<Volume>();
             volume.isGlobal = true;

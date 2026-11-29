@@ -66,11 +66,11 @@ namespace CarGame.EditorTools
         }
 
         /// <summary>Car material for a slot name written by the generator.</summary>
-        public static Material Car(string slot, Color paint)
+        public static Material Car(string slot, Color paint, string paintName)
         {
             switch (slot)
             {
-                case "Paint": return Paint(paint);
+                case "Paint": return Paint(paint, paintName);
                 case "Glass": return Lit(slot, Lin(0.060f, 0.075f, 0.095f), 0.55f, 0.95f);
                 case "TrimBlack": return Lit(slot, Lin(0.012f, 0.012f, 0.013f), 0f, 0.55f);
                 case "WellBlack": return NoReflection(Lit(slot, Lin(0.003f, 0.003f, 0.003f), 0f, 0.05f));

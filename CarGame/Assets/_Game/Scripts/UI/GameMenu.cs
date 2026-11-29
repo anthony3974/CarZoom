@@ -1,24 +1,30 @@
 using System.Collections.Generic;
+using CarGame.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace CarGame.UI
 {
     /// <summary>
-    /// Start screen and pause menu, in the style of My City's: a dark rounded panel, a green main
+    /// Start screen, mode screen and pause menu, in the style of My City's: a dark rounded panel, a green main
     /// button and a gold bar beside the chosen row. Mouse, touch, keyboard and gamepad.
-    /// The game opens on the start screen, with the car driving itself behind it.
+    /// The game opens on the start screen, with the car driving itself behind it. PLAY leads to the
+    /// mode screen, where picking a mode starts the game.
     /// </summary>
     public class GameMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Pause }
+        public enum Page { None, Title, Modes, Pause }
 
-        struct Item { public string label; public System.Action act; public Rect rect; public bool accent; }
+        struct Item { public string label, note; public System.Action act; public Rect rect; public bool accent; }
 
         static readonly Color Gold = new Color(1, 0.82f, 0.2f);
 
         public Page Current { get; private set; }
         public bool Open => Current != Page.None;
+        /// <summary>On the start screen or the mode screen reached from it.</summary>
+        public bool OnStartScreen => Current == Page.Title || Current == Page.Modes;
+        /// <summary>The mode picked last.</summary>
+        public GameMode Mode { get; private set; } = GameMode.Arcade;
 
         readonly List<Item> items = new List<Item>();
         Rect panel;
@@ -29,8 +35,9 @@ namespace CarGame.UI
         public void Show(Page page)
         {
             Current = page;
-            selected = 0;
             Build();
+            // The mode screen opens on the mode played last.
+            selected = page == Page.Modes ? System.Array.IndexOf(GameMode.All, Mode) : 0;
         }
 
         /// <summary>The middle of a button in screen pixels, origin at the bottom left; for the checks.</summary>
@@ -47,8 +54,13 @@ namespace CarGame.UI
             items.Clear();
             if (Current == Page.Title)
             {
-                Add("PLAY", () => Show(Page.None), true);
+                Add("PLAY", () => Show(Page.Modes), true);
                 Add("QUIT", Quit);
+            }
+            else if (Current == Page.Modes)
+            {
+                foreach (var mode in GameMode.All) Add(mode.name, () => Play(mode), true, mode.summary);
+                Add("BACK", () => Show(Page.Title));
             }
             else if (Current == Page.Pause)
             {
@@ -59,27 +71,38 @@ namespace CarGame.UI
             Layout();
         }
 
-        void Add(string label, System.Action act, bool accent = false) =>
-            items.Add(new Item { label = label, act = act, accent = accent });
+        void Add(string label, System.Action act, bool accent = false, string note = null) =>
+            items.Add(new Item { label = label, note = note, act = act, accent = accent });
+
+        void Play(GameMode mode)
+        {
+            Mode = mode;
+            Show(Page.None);
+        }
 
         void Layout()
         {
             var safe = Screen.safeArea;             // y up; GUI is y down
             var top = Screen.height - safe.yMax;
             var small = Mathf.Min(Screen.width, Screen.height);
-            const float row = 1.15f, gap = 0.28f;
+            // A button with a line under its name is taller.
+            const float row = 1.15f, noted = 1.55f, gap = 0.28f;
             // The start screen has room above the buttons for the name.
             var header = Current == Page.Title ? 3.2f : 1.6f;
-            var rows = header + items.Count * (row + gap) + 0.5f;
+            var rows = header + 0.5f;
+            foreach (var item in items) rows += (item.note == null ? row : noted) + gap;
             u = Mathf.Min(small * 0.075f, (safe.height - small * 0.06f) / rows, (safe.width - small * 0.06f) / 9);
             var width = u * 9;
             // The start screen's panel stands to the left, leaving the car in view.
-            var x = Current == Page.Title ? safe.xMin + Mathf.Min(safe.width * 0.06f, safe.width - width) : safe.center.x - width / 2;
+            var x = OnStartScreen ? safe.xMin + Mathf.Min(safe.width * 0.06f, safe.width - width) : safe.center.x - width / 2;
             panel = new Rect(x, top + (safe.height - rows * u) / 2, width, rows * u);
+            var y = panel.y + header * u;
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i];
-                item.rect = new Rect(panel.x + u * 0.6f, panel.y + (header + i * (row + gap)) * u, width - u * 1.2f, row * u);
+                var height = (item.note == null ? row : noted) * u;
+                item.rect = new Rect(panel.x + u * 0.6f, y, width - u * 1.2f, height);
+                y += height + gap * u;
                 items[i] = item;
             }
         }
@@ -97,6 +120,7 @@ namespace CarGame.UI
             if ((keys != null && keys.escapeKey.wasPressedThisFrame) || (pad != null && pad.buttonEast.wasPressedThisFrame))
             {
                 if (Current == Page.Pause) Show(Page.None);
+                else if (Current == Page.Modes) Show(Page.Title);
                 // Back on the start screen leaves the app, as phone users expect.
                 else if (Application.platform == RuntimePlatform.Android) Quit();
                 return;
@@ -140,7 +164,7 @@ namespace CarGame.UI
                 if (pad.dpad.up.wasPressedThisFrame || pad.leftStick.up.wasPressedThisFrame) move--;
                 if (pad.dpad.down.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame) move++;
                 choose |= pad.buttonSouth.wasPressedThisFrame ||
-                          (Current == Page.Title && pad.startButton.wasPressedThisFrame);
+                          (OnStartScreen && pad.startButton.wasPressedThisFrame);
             }
             selected = (selected + move + items.Count) % items.Count;
             if (choose) items[selected].act();
@@ -172,19 +196,19 @@ namespace CarGame.UI
             if (!Open || Event.current.type != EventType.Repaint) return;
             GUI.depth = -20;
             Build();
-            var title = Current == Page.Title;
-            HudDraw.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, title ? 0.12f : 0.5f));
+            HudDraw.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, OnStartScreen ? 0.12f : 0.5f));
             HudDraw.Box(panel, new Color(0.08f, 0.09f, 0.12f, 0.9f));
 
             var middle = panel.center.x;
-            if (title)
+            if (Current == Page.Title)
             {
                 HudDraw.Text(new Vector2(middle, panel.y + u * 1.05f), "CARZOOM", Mathf.RoundToInt(u * 1.1f), Gold);
                 HudDraw.Text(new Vector2(middle, panel.y + u * 2.25f), "Night traffic. Find a way through.",
                     Mathf.RoundToInt(u * 0.36f), new Color(1, 1, 1, 0.75f));
             }
             else
-                HudDraw.Text(new Vector2(middle, panel.y + u * 0.8f), "PAUSED", Mathf.RoundToInt(u * 0.55f), Color.white);
+                HudDraw.Text(new Vector2(middle, panel.y + u * 0.8f), Current == Page.Modes ? "CHOOSE A MODE" : "PAUSED",
+                    Mathf.RoundToInt(u * 0.55f), Color.white);
 
             for (var i = 0; i < items.Count; i++)
             {
@@ -194,11 +218,20 @@ namespace CarGame.UI
                     ? new Color(0.2f, 0.7f, 0.32f, chosen ? 1 : 0.8f)
                     : new Color(1, 1, 1, chosen ? 0.24f : 0.1f));
                 if (chosen) HudDraw.Box(new Rect(item.rect.x, item.rect.y, u * 0.12f, item.rect.height), Gold);
-                HudDraw.Text(item.rect.center, item.label, Mathf.RoundToInt(u * 0.42f), Color.white);
+                var centre = item.rect.center;
+                if (item.note != null)
+                {
+                    HudDraw.Text(new Vector2(centre.x, centre.y + u * 0.35f), item.note, Mathf.RoundToInt(u * 0.3f),
+                        new Color(1, 1, 1, 0.85f));
+                    centre.y -= u * 0.25f;
+                }
+                HudDraw.Text(centre, item.label, Mathf.RoundToInt(u * 0.42f), Color.white);
             }
 
-            if (title && !Application.isMobilePlatform)
-                HudDraw.Text(new Vector2(middle, panel.yMax + u * 0.5f), "Enter / A to choose    ·    Esc / Start pauses in game",
+            if (OnStartScreen && !Application.isMobilePlatform)
+                HudDraw.Text(new Vector2(middle, panel.yMax + u * 0.5f), Current == Page.Modes
+                        ? "Enter / A to choose    ·    Esc / B goes back"
+                        : "Enter / A to choose    ·    Esc / Start pauses in game",
                     Mathf.RoundToInt(u * 0.28f), new Color(1, 1, 1, 0.6f));
         }
     }

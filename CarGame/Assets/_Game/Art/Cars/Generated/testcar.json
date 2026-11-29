@@ -99,6 +99,7 @@
   "name": "testcar",
   "vertex_hash": "75f9590c405094bd964d8639d33ef3b8e1cbadbdded2d34a2feb5bc0f31ac024",
   "blender": "5.3.0",
+  "interior": true,
   "dimensions_target": {
     "length": 4.55,
     "width": 1.82,
@@ -109,5 +110,20 @@
     0.03,
     0.18,
     0.46
-  ]
+  ],
+  "indicator_rear": [
+    0.8,
+    0.88,
+    -2.3
+  ],
+  "indicator_front": [
+    0.74,
+    0.62,
+    2.28
+  ],
+  "tail_halo": [
+    0.95,
+    0.55
+  ],
+  "tail_bar": true
 }

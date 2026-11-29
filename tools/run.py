@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """One command from parameters to Unity renders.
 
-    tools/run.py                      next renders/iterNN for params/testcar.json
-    tools/run.py --car testcar --out renders/somewhere
+    tools/run.py                      next renders/iterNN, every car in tools/blender/params
+    tools/run.py --out renders/somewhere
 
-Steps: surfcheck self-test, generate, determinism check, surfcheck, Unity import and renders.
+Steps: surfcheck self-test; generate, determinism check and surfcheck for each car; Unity import and renders.
 Exit code 0 only when every step passes. Renders are still produced if only surfcheck fails.
 """
 import argparse
@@ -37,17 +37,14 @@ def next_iteration():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--car", default="testcar")
+    parser.add_argument("--car", default="testcar", help="the player's car")
     parser.add_argument("--out")
     args = parser.parse_args()
     started = time.time()
-    params = BLENDER_DIR / "params" / f"{args.car}.json"
+    cars = sorted((BLENDER_DIR / "params").glob("*.json"))
     out = Path(args.out).resolve() if args.out else next_iteration()
     (out / "logs").mkdir(parents=True, exist_ok=True)
-    shutil.copy(params, out / "params.json")
     generated = PROJECT / "Assets/_Game/Art/Cars/Generated"
-    meta = generated / f"{args.car}.json"
-    blend = out / f"{args.car}.blend"
     results = {}
 
     def step(name, command, timeout=600):
@@ -60,20 +57,30 @@ def main():
     check = BLENDER_DIR / "surfcheck.py"
     gen = BLENDER_DIR / "generate.py"
     ok = step("selftest", BLENDER + ["-P", str(check), "--", "--selftest"])
-    ok = ok and step("generate", BLENDER + ["-P", str(gen), "--", "--params", str(params), "--meta", str(meta),
-                                             "--fbx", str(generated / f"{args.car}.fbx"), "--blend", str(blend)])
-    if ok:
+    generated_all = ok
+    for params in cars:
+        if not generated_all:
+            break
+        car = params.stem
+        shutil.copy(params, out / f"{car}.params.json")
+        meta = generated / f"{car}.json"
+        blend = out / f"{car}.blend"
+        if not step(f"{car}-generate", BLENDER + ["-P", str(gen), "--", "--params", str(params), "--meta", str(meta),
+                                                  "--fbx", str(generated / f"{car}.fbx"), "--blend", str(blend)]):
+            generated_all = ok = False
+            break
         with tempfile.TemporaryDirectory() as tmp:
             second = Path(tmp) / "meta.json"
-            if step("repeat", BLENDER + ["-P", str(gen), "--", "--params", str(params), "--meta", str(second)]):
+            if step(f"{car}-repeat", BLENDER + ["-P", str(gen), "--", "--params", str(params), "--meta", str(second)]):
                 same = json.loads(second.read_text())["vertex_hash"] == json.loads(meta.read_text())["vertex_hash"]
-                results["deterministic"] = same
-                print("deterministic", same)
+                results[f"{car}-deterministic"] = same
+                print(car, "deterministic", same)
                 ok &= same
             else:
                 ok = False
-        ok &= step("surfcheck", BLENDER + ["-P", str(check), "--", "--blend", str(blend), "--params", str(params),
-                                            "--meta", str(meta), "--report", str(out / "surfcheck.json")])
+        ok &= step(f"{car}-surfcheck", BLENDER + ["-P", str(check), "--", "--blend", str(blend), "--params", str(params),
+                                                  "--meta", str(meta), "--report", str(out / f"{car}.surfcheck.json")])
+    if generated_all:
         renders = out / "unity"
         shutil.rmtree(renders, ignore_errors=True)
         ok &= step("unity", [str(UNITY), "-batchmode", "-quit", "-force-vulkan", "-buildTarget", "Linux64",

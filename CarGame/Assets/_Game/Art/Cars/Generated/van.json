@@ -1,0 +1,81 @@
+{
+  "lod_triangles": [
+    85457,
+    35941,
+    19536
+  ],
+  "anchors": {
+    "Wheel_FL": [
+      0.8,
+      -1.43,
+      0.33
+    ],
+    "Wheel_FR": [
+      -0.8,
+      -1.43,
+      0.33
+    ],
+    "Wheel_RL": [
+      0.8,
+      1.51,
+      0.33
+    ],
+    "Wheel_RR": [
+      -0.8,
+      1.51,
+      0.33
+    ],
+    "Plate": [
+      0.0,
+      2.302549335217651,
+      0.78
+    ],
+    "Exhausts": [
+      [
+        -0.55,
+        2.272967656360232,
+        0.37
+      ]
+    ]
+  },
+  "tail_lamp": [
+    -0.59299,
+    1.13803,
+    -2.29048
+  ],
+  "head_lamp": [
+    -0.4514,
+    0.6867,
+    2.26865
+  ],
+  "name": "van",
+  "vertex_hash": "5332fc312cda113b010fe6e63e157d8e91bad008d19a01f60e31d39213d06459",
+  "blender": "5.3.0",
+  "interior": false,
+  "dimensions_target": {
+    "length": 4.58,
+    "width": 1.86,
+    "height": 1.84,
+    "wheelbase": 2.94
+  },
+  "paint": [
+    0.55,
+    0.56,
+    0.58
+  ],
+  "indicator_rear": [
+    0.83,
+    0.86,
+    -2.31
+  ],
+  "indicator_front": [
+    0.75,
+    0.66,
+    2.28
+  ],
+  "tail_halo": [
+    0.55,
+    0.95
+  ],
+  "tail_bar": false
+}
