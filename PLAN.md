@@ -163,7 +163,7 @@ Asked for: a drivable car and traffic AI in a peaceful mode first: no death, sco
 
 ### Traffic control: dense, always a way through
 
-Checker and baseline built 2026-11-28 (below); the controller is not built. Expected to be tricky, so the test came first.
+Checker and baseline built 2026-11-28, then the controller (row traffic, below). The controller passed a PC playtest (2026-11-29) and does not fully meet the pass mark.
 
 **Rule:** at any moment there is a route through the traffic ahead that the player can actually drive. A momentary gap that cannot be reached does not count.
 
@@ -215,8 +215,45 @@ Baseline: 40 drives of 120 s per driver, judged every 0.5 s, leaving out 2 s aft
 
 **Decided 2026-11-28:** the pass mark is the road check clean for all drivers, and from-player clean for the checker-following driver. A driver who never steers traps themselves, so from-player is not required of the others.
 
+### Row traffic (controller), 2026-11-28
+
+Build order steps 3 and 4. `ef21517` is the version before it.
+
+**PC playtest 2026-11-29:** "more drivable, and I like it". The two items under "To decide" are still open.
+
+**How it works**
+- Traffic travels in rows of one or two cars, so every row leaves a lane free (`TrafficRow`).
+- Rows keep 23 m plus 4 m per lane to be crossed between their free lanes, plus up to 4 m.
+- All rows move at about 90 km/h. **The separate lane speeds (108 / 90 / 74 km/h) are gone.** Movement within the traffic comes from lone cars changing lane and rows closing and opening.
+- A car pushed or bumped out of its row gets out of the way, returns, or joins a nearer row. A row waits only 1 s for a stuck car.
+- Drivers hold a voluntary lane change while the player is closing on them.
+- Still 20 cars. Density comes from a shorter stretch: rows recycle 50 m behind (was 140) and appear from about 260 m ahead (was 320).
+- `OpenWalls` and the old three-abreast rule are removed. Light touches no longer cancel a lane change.
+
+**Result:** 1000 drives of 120 s per driver (`tools/routes.py --seeds 1000`)
+
+| Driver | Judged | No route from player | Longest | Road closed | Longest | Drives with road closed | Cars within 200 m | Bumps/min | km/h |
+|---|---|---|---|---|---|---|---|---|---|
+| Cruising | 92% | 3.7% | 2.0 s | 0.0% | 0.5 s | 21/1000 | 11.89 | 1.9 | 101 |
+| Weaving | 97% | 2.1% | 2.5 s | 0.0% | 1.5 s | 46/1000 | 11.94 | 0.9 | 103 |
+| Random | 56% | 23.2% | 12.5 s | 1.5% | 20.5 s | 326/1000 | 7.43 | 17.6 | 63 |
+| Following the checker | 100% | 0.3% | 1.5 s | 0.0% | 0.5 s | 1/1000 | 11.82 | 0.0 | 131 |
+
+- **Pass mark not fully met:** a few road closures remain for every driver, and the checker-following driver is without a route 0.3% of the time.
+- Random driver closures (40 drives): 83 of 110 while under 60 km/h, 26 more within 10 s after, 1 otherwise. It spends little time above that. A stopped car across two lanes jams the traffic behind it.
+- Checker-following misses (40 drives): 28 of 32 have a route if the 0.2 s reaction time is removed.
+- The search hit its size limit 481 times; those count as no route.
+- Density: 1.5 times the weaving baseline (7.74) at speed. The slower random driver sees 7.4 (was 6.05).
+- Undisturbed cars braking harder than 4.5 m/s² (40 drives): rarer for cruising, weaving and checker-following drivers (under 0.3% of the time), more frequent for random (2.2%, was 0.7%).
+- `DriveCheck` (PC and phone tier) passes. `SimCheck` fails one check: **a weaving driver gets through** averages 105 km/h against a required 130 (was 144). The simple weaving driver struggles with rows. The checker-following driver, set to aim for 150 km/h, averaged 154 over 20 drives with road closed 0.1%.
+- The follower now plans with extra clearance when it can.
+
+**To decide**
+1. Excuse the road check while the player is under 60 km/h (and 10 s after)?
+2. Replace the 130 km/h weaving check's driver with the checker-following one, or keep it and improve the simple driver?
+
 ### Next session
-1. Traffic control: the controller (build order step 3). Checker and baseline are done.
+1. Playtest the row traffic on PC, then phone (build order step 5); settle the two decisions above.
 2. Two more car models, 3 in total.
 3. Phone frame rate (`adb logcat | grep PERF`) with the new traffic.
 4. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.

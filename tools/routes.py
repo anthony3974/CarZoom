@@ -23,7 +23,7 @@ DOTNET = DATA / "NetCoreRuntime/dotnet"
 ENGINE = DATA / "Managed/UnityEngine/UnityEngine.CoreModule.dll"
 SOURCES = [
     "Scripts/Core/RoadModel.cs", "Scripts/Core/DriveWorld.cs", "Scripts/Core/Collisions.cs",
-    "Scripts/Traffic/TrafficCar.cs", "Scripts/Traffic/TrafficAI.cs", "Scripts/Vehicle/PlayerCar.cs",
+    "Scripts/Traffic/TrafficCar.cs", "Scripts/Traffic/TrafficRow.cs", "Scripts/Traffic/TrafficAI.cs", "Scripts/Vehicle/PlayerCar.cs",
     "Editor/RouteCheck.cs", "Editor/TrafficMeasure.cs",
 ]
 MAIN = """

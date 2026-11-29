@@ -44,8 +44,9 @@ namespace CarGame.EditorTools
                 car.lane = car.fromLane = car.signalLane = lane;
                 car.s = car.previousS = world.player.s + cars[i].along;
                 car.x = car.previousX = RoadModel.LaneX(lane);
-                car.v = car.cruise = cars[i].speed;
-                car.vx = car.shove = car.signalling = car.bumped = car.paceTime = 0;
+                world.Release(car, cars[i].speed);
+                car.v = cars[i].speed;
+                car.vx = car.shove = car.signalling = car.bumped = 0;
                 car.patience = 1000; // planted traffic stays in its lanes
             }
             return world;
@@ -102,7 +103,8 @@ namespace CarGame.EditorTools
         {
             var driver = Follower();
             var last = world.traffic.Max(c => c.s);
-            for (var t = 0f; t < 20 && world.player.s < world.traffic.Max(c => c.s) + 6; t += Dt) world.Step(driver(world));
+            for (var t = 0f; t < 20 && world.player.s < world.traffic.Max(c => c.s) + 6; t += Dt)
+                world.Step(driver(world));
             var passed = world.traffic.All(c => c.s < world.player.s);
             check($"route checker, driven: {name}", passed && world.hits == 0, $"passed {passed}, bumps {world.hits}");
         }
@@ -171,7 +173,9 @@ namespace CarGame.EditorTools
             {
                 if (wait-- > 0) return held;
                 wait = 23; // 0.2 s of steps
-                var result = route.FromPlayer(w, 0);
+                // With room to spare if there is such a route, as a sensible driver would.
+                var result = route.FromPlayer(w, 0, comfort: true);
+                if (!result.found) result = route.FromPlayer(w, 0);
                 if (result.found) held = result.first;
                 else
                 {

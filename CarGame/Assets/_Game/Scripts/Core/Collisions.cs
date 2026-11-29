@@ -98,8 +98,10 @@ namespace CarGame.Core
             if (closing > 0.5f)
             {
                 b.bumped = 2.5f;
-                b.signalling = 0;
-                b.patience = 0.3f;
+                // A hard hit puts the driver off a move about to be made; repeated light touches must
+                // not, or a car being pushed along could never get out of the way.
+                if (closing > 3) b.signalling = 0;
+                b.patience = Mathf.Min(b.patience, 0.3f);
             }
         }
 

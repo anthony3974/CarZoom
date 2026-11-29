@@ -6,10 +6,16 @@ namespace CarGame.Traffic
     {
         /// <summary>The lane being driven in or moved to, and the one just left.</summary>
         public int lane, fromLane;
-        /// <summary>Added to the lane's usual speed: each driver differs a little.</summary>
-        public float habit;
-        /// <summary>The speed this driver wants.</summary>
+        /// <summary>The row this car travels with, or none for a car driving on its own.</summary>
+        public TrafficRow row;
+        /// <summary>Where the car sits relative to its row, and the point in its slow drift about that.</summary>
+        public float offset, drift;
+        /// <summary>The speed wanted by a car on its own.</summary>
         public float cruise;
+        /// <summary>How long something in the way has kept this car behind its row.</summary>
+        public float held;
+        /// <summary>How long the player has been on this car's rear bumper.</summary>
+        public float pushed;
         /// <summary>Sideways speed left over from a bump.</summary>
         public float shove;
         /// <summary>Visual twist after a bump, degrees and degrees per second.</summary>
@@ -22,8 +28,6 @@ namespace CarGame.Traffic
         public float patience;
         /// <summary>Set for a short while after being bumped: the driver wants out of the way.</summary>
         public float bumped;
-        /// <summary>A temporary wanted speed in place of the usual one, used to open a closed road.</summary>
-        public float pace, paceTime;
 
         /// <summary>-1 left, 1 right, 0 no indicator.</summary>
         public int Indicator

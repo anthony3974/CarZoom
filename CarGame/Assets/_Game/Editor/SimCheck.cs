@@ -142,6 +142,7 @@ namespace CarGame.EditorTools
                 player.v = 300 / 3.6f; // beyond top speed, so the first step brings it to the limit
                 other.s = other.previousS = 40;
                 other.x = other.previousX = offset;
+                world.Release(other, 0.1f);
                 other.v = 0;
                 other.patience = 100;
                 var passedThrough = false;

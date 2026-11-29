@@ -4,45 +4,77 @@ using UnityEngine;
 namespace CarGame.Traffic
 {
     /// <summary>
-    /// How other drivers behave: each keeps a safe distance to whatever is ahead (the player
-    /// included), indicates and changes lane when it is safe, gets out of the way after a bump, and
-    /// the three of a kind abreast that would close the road drift apart.
+    /// How other drivers behave: each keeps its place in its row and a safe distance to whatever is
+    /// ahead (the player included), indicates and changes lane when it is safe and leaves a way
+    /// through, and gets out of the way after a bump.
     /// </summary>
     public static class TrafficAI
     {
         const float Acceleration = 2.5f, ComfortableBraking = 4, HardestBraking = 9;
-        const float Headway = 1.0f, StandingGap = 4;
+        const float Headway = 1.0f, RowHeadway = 0.5f, StandingGap = 4;
+        /// <summary>Time held back after which a driver moves over even if that closes the road behind.</summary>
+        const float Fed = 1.5f;
+        /// <summary>Time with the player on the rear bumper after which a driver gets out of the way.</summary>
+        const float Pushed = 0.25f;
+        /// <summary>How long before the player arrives that a driver stops changing lane.</summary>
+        const float Notice = 4;
         const float Length = 2 * RoadModel.CarHalfLength;
         const float SignalTime = 0.8f;
         const float MaxSideSpeed = 1.8f;
         /// <summary>Two cars closer sideways than this are in each other's way.</summary>
         const float Overlap = 2.1f;
 
-        /// <summary>The usual speed of a lane, m/s: fastest on the left.</summary>
-        public static float LaneSpeed(int lane) => lane == 0 ? 30 : lane == 1 ? 25 : 20.5f;
-
         public static void Step(DriveWorld world, TrafficCar car, float dt)
         {
             car.patience -= dt;
             car.bumped = Mathf.Max(0, car.bumped - dt);
-            car.paceTime = Mathf.Max(0, car.paceTime - dt);
 
             var leader = Leader(world, car, out var gap, out var onlyBehindUs);
             ChangeLane(world, car, leader, gap, dt);
 
-            var wanted = car.paceTime > 0 ? car.pace : car.cruise;
-            var free = car.v <= wanted ? 1 - Mathf.Pow(car.v / wanted, 4) : -Mathf.Min((car.v / wanted - 1) * 2, 1.5f);
-            var push = free;
+            var row = car.row;
+            float a;
+            if (row != null)
+            {
+                // Close on the car's place in its row, gently.
+                var place = (float)(row.s - car.s) + car.offset + Mathf.Sin(car.drift);
+                // A car knocked well out of place gets back quickly, so as not to block the way.
+                var hurry = Mathf.Abs(place) > 6;
+                var catchUp = hurry ? 10 : 5;
+                var wanted = Mathf.Max(0, row.v + Mathf.Clamp(place * 0.8f, -catchUp, catchUp));
+                // Far ahead of a row that is crawling, it drives on: stopping to wait could pin the
+                // player, or whoever else is in between, for good.
+                if (place < -DriveWorld.Strayed) wanted = Mathf.Max(wanted, TrafficRow.Flow - 10);
+                a = Mathf.Clamp((wanted - car.v) * (hurry ? 4 : 2), hurry ? -HardestBraking : -6, hurry ? 5 : Acceleration);
+                car.drift += dt * 0.4f;
+            }
+            else
+                a = Acceleration * (car.v <= car.cruise
+                    ? 1 - Mathf.Pow(car.v / car.cruise, 4) : -Mathf.Min((car.v / car.cruise - 1) * 2, 1.5f));
+            var holding = false;
             if (leader != null)
             {
                 // A car being pulled out from behind may creep closer than one that is queueing.
+                // Rows run closer together than a car on its own would follow.
                 var standing = onlyBehindUs ? 0.8f : StandingGap;
-                var desired = standing + Mathf.Max(0, car.v * (onlyBehindUs ? 0.3f : Headway) +
+                var headway = onlyBehindUs ? 0.3f : row != null ? RowHeadway : Headway;
+                var desired = standing + Mathf.Max(0, car.v * headway +
                     car.v * (car.v - leader.v) / (2 * Mathf.Sqrt(Acceleration * ComfortableBraking)));
                 var ratio = desired / Mathf.Max(gap, 0.4f);
-                push -= ratio * ratio;
+                var limit = row != null ? Acceleration * (1 - ratio * ratio) : a - Acceleration * ratio * ratio;
+                // Stuck behind the player, or behind a car that is stuck.
+                holding = row != null && limit < a + 0.5f && car.v < TrafficRow.Flow - 6 &&
+                          (leader == world.player || (leader is TrafficCar stuck && stuck.held > 0));
+                a = Mathf.Min(a, limit);
             }
-            var a = Mathf.Clamp(Acceleration * push, -HardestBraking, Acceleration);
+            a = Mathf.Clamp(a, -HardestBraking, row != null ? 5 : Acceleration);
+            car.held = holding ? car.held + dt : 0;
+            var player = world.player;
+            var onBumper = car.s - player.s > 0 && car.s - player.s < Length + 1.5f &&
+                           Mathf.Abs(player.x - car.x) < Overlap && player.v > car.v - 1;
+            car.pushed = onBumper ? car.pushed + dt : 0;
+            // Never brake against the player pushing from behind: get going, if nothing is ahead.
+            if (onBumper && gap > StandingGap) a = Mathf.Max(a, 1);
             car.v = Mathf.Max(0, car.v + a * dt);
 
             // Steer toward the middle of the lane. A standing car cannot move sideways.
@@ -90,11 +122,12 @@ namespace CarGame.Traffic
                 car.signalling -= dt;
                 if (car.signalling > 0) return;
                 car.signalling = 0;
-                if (Safe(world, car, car.signalLane) && !Closes(world, car, car.signalLane))
+                var forced = car.bumped > 0 || car.pushed > Pushed || car.held > 0;
+                if (Safe(world, car, car.signalLane) && Allowed(world, car, car.signalLane) &&
+                    (forced || !Approached(world, car)))
                 {
                     car.fromLane = car.lane;
                     car.lane = car.signalLane;
-                    car.cruise = LaneSpeed(car.lane) + car.habit;
                     car.patience = world.Range(3, 7);
                 }
                 else car.patience = 0.6f;
@@ -106,23 +139,29 @@ namespace CarGame.Traffic
             {
                 // Someone has appeared in the gap before we were half way: go back.
                 (car.lane, car.fromLane) = (car.fromLane, car.lane);
-                car.cruise = LaneSpeed(car.lane) + car.habit;
                 car.patience = 2;
                 return;
             }
+            // A driver being pushed along does not sit out the usual wait.
+            var pressed = car.pushed > Pushed;
+            if (pressed) car.patience = Mathf.Min(car.patience, 0.3f);
             if (car.patience > 0 || Mathf.Abs(car.x - x) > 0.5f) return;
 
-            var blocked = leader != null && leader.v < car.cruise - 2 && gap < Mathf.Max(45, car.v * 2.5f);
-            var restless = world.Range(0, 1) < dt / 35;
-            if (!blocked && !restless && car.bumped <= 0) return;
+            var wanted = car.row?.v ?? car.cruise;
+            var blocked = car.held > 0.3f || (leader != null && leader.v < wanted - 2 && gap < Mathf.Max(45, car.v * 2.5f));
+            // A car alone in its row has room to wander; this is most of the movement in the traffic.
+            var restless = world.Range(0, 1) < dt / (car.row != null && car.row.cars.Count == 1 ? 9 : 35);
+            var away = car.bumped > 0 || car.pushed > Pushed;
+            if (!blocked && !restless && !away) return;
+            if (!away && car.held <= 0 && Approached(world, car)) return;
 
             var chosen = -1;
-            var room = car.bumped > 0 ? 0 : blocked ? gap + 8 : 40;
+            var room = away ? 0 : blocked ? gap + 8 : 40;
             var first = world.Range(0, 1) < 0.5f ? -1 : 1;
             foreach (var step in new[] { first, -first })
             {
                 var lane = car.lane + step;
-                if (lane < 0 || lane >= RoadModel.Lanes || !Safe(world, car, lane) || Closes(world, car, lane)) continue;
+                if (lane < 0 || lane >= RoadModel.Lanes || !Safe(world, car, lane) || !Allowed(world, car, lane)) continue;
                 var space = SpaceAhead(world, car, lane);
                 if (space <= room) continue;
                 chosen = lane;
@@ -134,7 +173,18 @@ namespace CarGame.Traffic
                 return;
             }
             car.signalLane = chosen;
-            car.signalling = car.bumped > 0 || car.v < 3 ? 0.35f : SignalTime;
+            car.signalling = away || car.v < 3 ? 0.35f : SignalTime;
+        }
+
+        /// <summary>
+        /// Whether the player is coming up fast and close. Moving across then could shut a way
+        /// through that they are already committed to, so a driver waits.
+        /// </summary>
+        static bool Approached(DriveWorld world, TrafficCar car)
+        {
+            var ahead = (float)(car.s - world.player.s);
+            var closing = world.player.v - car.v;
+            return closing > 2 && ahead > -Length && ahead < closing * Notice + 15;
         }
 
         static bool Occupies(CarState other, int lane)
@@ -187,50 +237,27 @@ namespace CarGame.Traffic
             return space;
         }
 
-        /// <summary>Cars this close along the road, one in each lane, leave no way through.</summary>
-        const float Abreast = 11;
-
-        /// <summary>Whether moving to a lane would put this car level with one in each other lane.</summary>
-        static bool Closes(DriveWorld world, TrafficCar car, int lane)
-        {
-            var taken = 1 << lane;
-            foreach (var other in world.traffic)
-                if (other != car && Mathf.Abs((float)(other.s - car.s)) <= Abreast) taken |= 1 << other.lane;
-            return taken == (1 << RoadModel.Lanes) - 1;
-        }
-
         /// <summary>
-        /// When every lane is taken within a car length or so, the road is closed to a driver coming
-        /// up behind. The front car of the group speeds up and the others fall back from it.
+        /// Whether a move keeps a way through: the car's row must still have a lane free, one that
+        /// can be reached from the free lanes of the rows around it. A driver who has been held up
+        /// by the player for a while, or is being pushed along, moves over as long as there is room
+        /// in the lane.
         /// </summary>
-        public static void OpenWalls(DriveWorld world)
+        static bool Allowed(DriveWorld world, TrafficCar car, int lane)
         {
-            var traffic = world.traffic;
-            foreach (var middle in traffic)
-            {
-                if (RoadModel.NearestLane(middle.x) != 1) continue;
-                TrafficCar left = null, right = null;
-                foreach (var other in traffic)
-                {
-                    if (Mathf.Abs((float)(other.s - middle.s)) > Abreast) continue;
-                    var lane = RoadModel.NearestLane(other.x);
-                    if (lane == 0) left = other;
-                    else if (lane == 2) right = other;
-                }
-                if (left == null || right == null) continue;
-                var front = middle;
-                if (left.s > front.s) front = left;
-                if (right.s > front.s) front = right;
-                var rear = middle;
-                if (left.s < rear.s) rear = left;
-                if (right.s < rear.s) rear = right;
-                // Set against the group's own speed: the lanes' usual speeds differ too much to go by.
-                var fastest = Mathf.Max(left.v, middle.v, right.v);
-                var slowest = Mathf.Min(left.v, middle.v, right.v);
-                front.pace = fastest + 6;
-                rear.pace = Mathf.Max(8, slowest - 6);
-                front.paceTime = rear.paceTime = 2.5f;
-            }
+            var row = car.row;
+            // A car that has lost its row has no place in it to protect.
+            if (row == null || System.Math.Abs(car.s - row.s) > DriveWorld.Strayed) return true;
+            var others = 0;
+            foreach (var other in row.cars)
+                if (other != car) others |= TrafficRow.Taken(other);
+            if (car.held > Fed || car.pushed > Pushed) return (others & 1 << lane) == 0;
+            var free = ((1 << RoadModel.Lanes) - 1) & ~(others | 1 << car.lane | 1 << lane);
+            if (free == 0) return false;
+            var at = world.rows.IndexOf(row);
+            if (at > 0 && world.rows[at - 1].s - row.s < TrafficRow.Least(world.rows[at - 1].Free(), free) - 1) return false;
+            return at >= world.rows.Count - 1 ||
+                   row.s - world.rows[at + 1].s >= TrafficRow.Least(free, world.rows[at + 1].Free()) - 1;
         }
     }
 }

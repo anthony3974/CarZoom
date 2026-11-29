@@ -37,6 +37,9 @@ namespace CarGame.EditorTools
         const float PaceSlack = 3;
         /// <summary>Room a route keeps to other cars, beyond not touching them.</summary>
         const float SideMargin = 0.25f, EndMargin = 0.5f;
+        /// <summary>The extra of each that a comfortable route keeps.</summary>
+        const float SideComfort = 0.2f, EndComfort = 2.5f;
+        float side = SideMargin, end = EndMargin;
         /// <summary>At the end there must be this long, and this far, before running into anything.</summary>
         const float EndTime = 1.5f, EndRoom = 3;
         /// <summary>
@@ -71,7 +74,8 @@ namespace CarGame.EditorTools
 
         // Predicted traffic, [car * (Steps + 1) + step], distances measured from the search's origin.
         float[] carS = new float[0], carX = new float[0], carV = new float[0];
-        bool[] tight = new bool[0];
+        // The margins kept to each car, sideways and end to end.
+        float[] sides = new float[0], ends = new float[0];
         int cars;
 
         readonly Stack<State> open = new Stack<State>();
@@ -85,16 +89,26 @@ namespace CarGame.EditorTools
         /// A route from where the player is, as they are moving now. For the first moments of
         /// <paramref name="reaction"/> the car carries on as it was.
         /// </summary>
-        public Result FromPlayer(DriveWorld world, float reaction = Node, float noBraking = NoBraking)
+        public Result FromPlayer(DriveWorld world, float reaction = Node, float noBraking = NoBraking,
+            bool comfort = false)
         {
             var player = world.player;
+            side = SideMargin + (comfort ? SideComfort : 0);
+            end = EndMargin + (comfort ? EndComfort : 0);
             Predict(world, player.s, -(Length + 1));
             Aim(player.v, noBraking);
             Begin();
             outside = Mathf.Max(Edge, Mathf.Abs(player.x));
             var state = new State { x = player.x, vx = player.vx, v = player.v };
-            // Cars already closer than the margins only have to be kept from touching.
-            for (var i = 0; i < cars; i++) tight[i] = Overlaps(i, 0, state.x, 0, SideMargin, EndMargin);
+            // A car already closer than the margins cannot be given them: a comfortable route falls
+            // back to the usual ones, and a car inside those only has to be kept from touching.
+            for (var i = 0; i < cars; i++)
+            {
+                var close = Overlaps(i, 0, state.x, 0, SideMargin, EndMargin);
+                var near = Overlaps(i, 0, state.x, 0, side, end);
+                sides[i] = close ? 0 : near ? SideMargin : side;
+                ends[i] = close ? 0 : near ? EndMargin : end;
+            }
             if (Hits(0, state.x, 0)) return new Result();
             var waits = Mathf.RoundToInt(reaction / Node);
             var holding = player.vx;
@@ -116,12 +130,18 @@ namespace CarGame.EditorTools
         public Result Road(DriveWorld world, float noBraking = NoBraking)
         {
             var player = world.player;
+            side = SideMargin;
+            end = EndMargin;
             Predict(world, player.s - Setback, -0.1f);
             var speed = Mathf.Clamp(player.v, Pace, NoBraking);
             Aim(speed, noBraking);
             Begin();
             outside = Edge;
-            for (var i = 0; i < cars; i++) tight[i] = false;
+            for (var i = 0; i < cars; i++)
+            {
+                sides[i] = SideMargin;
+                ends[i] = EndMargin;
+            }
             for (var lane = 0; lane < RoadModel.Lanes; lane++)
             {
                 var x = RoadModel.LaneX(lane);
@@ -173,7 +193,11 @@ namespace CarGame.EditorTools
                 carX = new float[size];
                 carV = new float[size];
             }
-            if (tight.Length < cars) tight = new bool[cars];
+            if (sides.Length < cars)
+            {
+                sides = new float[cars];
+                ends = new float[cars];
+            }
 
             var vx = new float[cars];
             var shove = new float[cars];
@@ -234,7 +258,7 @@ namespace CarGame.EditorTools
         {
             if (Mathf.Abs(x) > (step * Sub < EdgeGrace ? outside : Edge) + 0.01f) return true;
             for (var i = 0; i < cars; i++)
-                if (Overlaps(i, step, x, s, tight[i] ? 0 : SideMargin, tight[i] ? 0 : EndMargin)) return true;
+                if (Overlaps(i, step, x, s, sides[i], ends[i])) return true;
             return false;
         }
 
@@ -246,9 +270,11 @@ namespace CarGame.EditorTools
             {
                 if (pedal > 0) v = PlayerCar.Speed(v, 1, 0, Sub);
                 else if (pedal < 0 && v > floor) v = Mathf.Max(floor, PlayerCar.Speed(v, 0, 1, Sub));
+                var before = vx;
                 vx += (steer * PlayerCar.Reach(v) - vx) * response;
                 s += v * Sub;
-                x += vx * Sub;
+                // The game takes smaller steps, so it moves a little less than the new speed would.
+                x += (vx - (vx - before) * 0.4f) * Sub;
                 var step = state.node * Substeps + i;
                 if (Hits(step, x, s)) return false;
                 if (step >= deadline && v < goal) return false;
