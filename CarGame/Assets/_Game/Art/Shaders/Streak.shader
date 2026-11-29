@@ -60,7 +60,10 @@ Shader "CarZoom/Streak"
                 float ndv = eye.y / sqrt(eye.y * eye.y + reach * reach);
                 // Street lamps hand over to the road shader's steady ribbon at speed; tail lamps stay.
                 float steady = lamp.y > 3 ? 1 - saturate(_RoadTravel / 0.12) : 1;
-                o.strength = steady * _StreakStrength * (0.035 + 0.965 * pow(1 - ndv, 4.0)) * saturate(1 - reach / 120);
+                // Tail lamps face backward: their reflection fades out for a viewer beside or ahead.
+                float2 back = TransformObjectToWorldDir(float3(0, 0, -1)).xz;
+                float facing = lamp.y > 3 ? 1 : smoothstep(0.0, 0.35, dot(normalize(-toLamp + 1e-5), back));
+                o.strength = facing * steady * _StreakStrength * (0.035 + 0.965 * pow(1 - ndv, 4.0)) * saturate(1 - reach / 120);
                 return o;
             }
 

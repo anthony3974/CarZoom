@@ -85,6 +85,10 @@ namespace CarGame.EditorTools
             Check("there is traffic to weave through", weave.ahead / weave.samples > 4,
                 $"{weave.ahead / weave.samples:F1} cars within 200 m ahead");
 
+            var title = Drive("start screen", Cars, TitleDriver.Drive);
+            Check("the start screen's driver stays out of trouble", title.bad == 0 && title.hits == 0,
+                $"{title.hits} bumps in {title.time / 60:F0} minutes, average {title.distance / title.time * 3.6:F0} km/h");
+
             var report = string.Join("\n", lines);
             var args = Environment.GetCommandLineArgs();
             var i = Array.IndexOf(args, "-checkOut");

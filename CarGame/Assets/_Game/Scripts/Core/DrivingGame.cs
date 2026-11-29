@@ -11,7 +11,7 @@ namespace CarGame.Core
     /// <summary>
     /// The peaceful drive: reads the controls, runs the driving logic in fixed steps and draws the
     /// result on the looping road. The player stays within one stretch of scenery; traffic is drawn
-    /// relative to the player.
+    /// relative to the player. It opens on the start screen, where the car drives itself.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class DrivingGame : MonoBehaviour
@@ -26,7 +26,8 @@ namespace CarGame.Core
         public System.Func<DriveWorld, DriveControls> autopilot;
         public DriveWorld World { get; private set; }
         public DriveControls LastControls { get; private set; }
-        public bool Paused { get; private set; }
+        public GameMenu Menu { get; private set; }
+        public bool Paused => Menu && Menu.Current == GameMenu.Page.Pause;
 
         static readonly int TravelId = Shader.PropertyToID("_RoadTravel");
         // The road shaders are at their moving look from this many metres a frame. Staying there at
@@ -66,6 +67,9 @@ namespace CarGame.Core
             var found = FindFirstObjectByType<ReflectionProbe>();
             if (found) probe = found.transform;
             cameraRig.following = true;
+            Menu = gameObject.AddComponent<GameMenu>();
+            Menu.Show(GameMenu.Page.Title);
+            ShowMenu();
             drawnS = World.player.s;
             Draw(0, 0);
         }
@@ -79,13 +83,24 @@ namespace CarGame.Core
 
         void Update()
         {
-            var controls = hud.Read(out var camera, out var look, out var pause);
-            if (pause) Paused = !Paused;
+            var controls = new DriveControls();
+            bool camera = false, look = false;
+            // A menu has the input to itself.
+            if (Menu.Open) Menu.Read();
+            else
+            {
+                controls = hud.Read(out camera, out look, out var pause);
+                if (pause) Menu.Show(GameMenu.Page.Pause);
+            }
             if (camera) cameraRig.mode = cameraRig.mode == CameraMode.Chase ? CameraMode.Cockpit : CameraMode.Chase;
             if (look && looks.presets.Length > 0) looks.Apply((looks.selected + 1) % looks.presets.Length);
-            hud.paused = Paused;
             hud.showSpeed = cameraRig.mode == CameraMode.Chase;
-            if (Paused) return;
+            ShowMenu();
+            if (Paused)
+            {
+                cameraRig.shake = 0;
+                return;
+            }
 
             // A long hitch should not throw the cars down the road.
             var step = Mathf.Min(Time.deltaTime, 0.1f);
@@ -93,12 +108,20 @@ namespace CarGame.Core
             accumulator += step;
             while (accumulator >= DriveWorld.StepTime)
             {
-                if (autopilot != null) controls = autopilot(World);
+                if (Menu.Current == GameMenu.Page.Title) controls = TitleDriver.Drive(World);
+                else if (autopilot != null) controls = autopilot(World);
                 World.Step(controls);
                 accumulator -= DriveWorld.StepTime;
             }
             LastControls = controls;
             Draw(accumulator / DriveWorld.StepTime, step);
+        }
+
+        /// <summary>The driving display makes way for a menu, and the camera circles the car on the start screen.</summary>
+        void ShowMenu()
+        {
+            hud.enabled = !Menu.Open;
+            cameraRig.showcase = Menu.Current == GameMenu.Page.Title;
         }
 
         /// <summary>Puts everything where it is, part way between the last two steps.</summary>

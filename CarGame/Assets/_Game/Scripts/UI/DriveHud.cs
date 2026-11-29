@@ -5,23 +5,23 @@ using UnityEngine.InputSystem;
 namespace CarGame.UI
 {
     /// <summary>
-    /// The controls and the little that is written on screen. Keyboard and gamepad on PC; on a
-    /// touch screen, steering buttons under the left thumb, pedals under the right, and camera and
-    /// look buttons in the top corners.
+    /// The driving controls and the little that is written on screen. Keyboard and gamepad on PC; on a
+    /// touch screen, steering buttons under the left thumb, pedals under the right, and camera, look
+    /// and pause buttons at the top. Switched off while a menu is open.
     /// </summary>
     public class DriveHud : MonoBehaviour
     {
-        public enum Button { Left, Right, Gas, Brake, Camera, Look }
+        public enum Button { Left, Right, Gas, Brake, Camera, Look, Pause }
         const float HintTime = 9;
 
         /// <summary>Show touch buttons even without a phone, to try them.</summary>
         [System.NonSerialized] public bool touchControls;
         [System.NonSerialized] public int speed;
-        [System.NonSerialized] public bool showSpeed = true, paused;
+        [System.NonSerialized] public bool showSpeed = true;
 
-        readonly bool[] held = new bool[6];
+        readonly bool[] held = new bool[7];
         Texture2D disc, arrow;
-        GUIStyle big, small, middle;
+        GUIStyle big, small;
         float shown;
 
         /// <summary>Centre and radius in screen pixels, origin at the bottom left.</summary>
@@ -35,7 +35,8 @@ namespace CarGame.UI
                 Button.Gas => (new Vector2(area.xMax - 1.8f * u, area.yMin + 2.0f * u), 1.4f * u),
                 Button.Brake => (new Vector2(area.xMax - 4.8f * u, area.yMin + 1.55f * u), 1.15f * u),
                 Button.Camera => (new Vector2(area.xMin + 1.1f * u, area.yMax - 1.0f * u), 0.7f * u),
-                _ => (new Vector2(area.xMax - 1.1f * u, area.yMax - 1.0f * u), 0.7f * u),
+                Button.Look => (new Vector2(area.xMax - 1.1f * u, area.yMax - 1.0f * u), 0.7f * u),
+                _ => (new Vector2(area.xMax - 2.9f * u, area.yMax - 1.0f * u), 0.7f * u),
             };
         }
 
@@ -77,7 +78,6 @@ namespace CarGame.UI
                 {
                     var tapped = touch.press.wasPressedThisFrame;
                     if (!touch.press.isPressed && !tapped) continue;
-                    if (paused) { pause |= tapped; continue; }
                     var at = touch.position.ReadValue();
                     for (var i = 0; i < held.Length; i++)
                     {
@@ -87,6 +87,7 @@ namespace CarGame.UI
                         held[i] = true;
                         camera |= tapped && (Button)i == Button.Camera;
                         look |= tapped && (Button)i == Button.Look;
+                        pause |= tapped && (Button)i == Button.Pause;
                     }
                 }
                 if (held[(int)Button.Left]) controls.steer -= 1;
@@ -108,7 +109,6 @@ namespace CarGame.UI
             var u = area.height * 0.1f;
             big.fontSize = (int)(u * 0.95f);
             small.fontSize = Mathf.Max(11, (int)(u * 0.30f));
-            middle.fontSize = (int)(u * 0.75f);
 
             if (showSpeed)
             {
@@ -124,13 +124,12 @@ namespace CarGame.UI
                 Draw(Button.Brake, area, "BRAKE", 0);
                 Draw(Button.Camera, area, "CAM", 0);
                 Draw(Button.Look, area, "LOOK", 0);
+                Draw(Button.Pause, area, "II", 0);
             }
             else if (shown < HintTime)
                 Write(new Rect(0, Screen.height - area.yMax + 0.3f * u, Screen.width, 0.6f * u),
-                    "W gas    S brake    A D steer    C camera    G look    Space pause", small,
+                    "W gas    S brake    A D steer    C camera    G look    Esc pause", small,
                     Mathf.Clamp01((HintTime - shown) / 2) * 0.8f);
-            if (paused)
-                Write(new Rect(0, Screen.height * 0.4f, Screen.width, u), Touching ? "Paused - tap to drive on" : "Paused", middle, 0.9f);
         }
 
         void Draw(Button button, Rect area, string label, float turn)
@@ -177,7 +176,6 @@ namespace CarGame.UI
             };
             big = Style();
             small = Style();
-            middle = Style();
         }
 
         /// <summary>A white texture whose opacity is given over the square from -1 to 1.</summary>

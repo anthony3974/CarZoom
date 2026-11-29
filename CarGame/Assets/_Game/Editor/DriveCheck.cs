@@ -18,8 +18,8 @@ using Object = UnityEngine.Object;
 namespace CarGame.EditorTools
 {
     /// <summary>
-    /// Plays the driving scene with no window. A scripted driver weaves through traffic in both
-    /// cameras, then the real controls are pressed through the input system. Pictures are rendered
+    /// Plays the driving scene with no window. It checks the start screen, has a scripted driver weave
+    /// through traffic in both cameras, then presses the real controls through the input system. Pictures are rendered
     /// off screen, so they do not include the on-screen controls. Writes a report, then quits.
     /// Unity -batchmode (without -quit or -nographics) -projectPath P
     /// -executeMethod CarGame.EditorTools.DriveCheck.Run -checkOut DIR [-phone]
@@ -75,7 +75,11 @@ namespace CarGame.EditorTools
         static void Tick()
         {
             if (EditorApplication.timeSinceStartup - started > Timeout) { Finish("timed out"); return; }
-            if (!EditorApplication.isPlaying) return;
+            if (!EditorApplication.isPlaying)
+            {
+                if (script != null) Finish("left play mode early");
+                return;
+            }
             EditorApplication.QueuePlayerLoopUpdate();
             if (Time.frameCount == lastFrame || Time.frameCount < 3) return;
             lastFrame = Time.frameCount;
@@ -160,6 +164,11 @@ namespace CarGame.EditorTools
         {
             var game = Object.FindFirstObjectByType<DrivingGame>();
             var rig = game.cameraRig;
+            var menus = phoneRun ? TouchMenus(game) : KeyMenus(game);
+            var title = TitleScreen(game);
+            while (title.MoveNext()) yield return null;
+            // The first run through the menus stops once the game is being played.
+            while (menus.MoveNext() && menus.Current == null) yield return null;
             game.autopilot = TrafficMeasure.Weaver;
             var begin = game.World.player.s;
 
@@ -205,6 +214,7 @@ namespace CarGame.EditorTools
             game.autopilot = null;
             var controls = phoneRun ? Touches(game) : Keys(game);
             while (controls.MoveNext()) yield return null;
+            while (menus.MoveNext()) yield return null;
             var seam = Seam(game);
             while (seam.MoveNext()) yield return null;
         }
@@ -264,6 +274,145 @@ namespace CarGame.EditorTools
             }
         }
 
+        /// <summary>The start screen: the car drives itself while the camera circles it.</summary>
+        static IEnumerator TitleScreen(DrivingGame game)
+        {
+            var rig = game.cameraRig;
+            var player = game.World.player;
+            Check("opens on the start screen", game.Menu.Current == GameMenu.Page.Title, $"{game.Menu.Current}");
+            var angle = rig.showcaseAngle;
+            var s = player.s;
+            var wait = Wait(3);
+            while (wait.MoveNext()) yield return null;
+            var turned = Mathf.DeltaAngle(angle, rig.showcaseAngle);
+            Check("camera circles the car", turned > 10, $"{turned:F0} degrees in 3 s");
+            Check("the car drives itself", player.s - s > 40 && Mathf.Abs(player.x) < 1,
+                $"{player.s - s:F0} m, x {player.x:F1}");
+            // All round the circle, to look at.
+            for (var a = -180; a < 180; a += 45)
+            {
+                rig.showcaseAngle = a;
+                yield return null;
+                yield return null;
+                Shot(game, $"title_{a + 180:000}");
+            }
+            rig.showcaseAngle = 35;
+        }
+
+        /// <summary>
+        /// Works the menus with keys. Hands back null while getting into the game, a marker once there,
+        /// then carries on through the pause menu.
+        /// </summary>
+        static IEnumerator KeyMenus(DrivingGame game)
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var player = game.World.player;
+            IEnumerator Press(params Key[] keys)
+            {
+                var wait = Wait(0.2f, () => InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys)));
+                while (wait.MoveNext()) yield return null;
+                wait = Wait(0.2f, () => InputSystem.QueueStateEvent(keyboard, new KeyboardState()));
+                while (wait.MoveNext()) yield return null;
+            }
+            IEnumerator Run(IEnumerator step)
+            {
+                while (step.MoveNext()) yield return null;
+            }
+
+            // Not W or S: those move between the buttons.
+            var held = Wait(1.5f, () => InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D)));
+            while (held.MoveNext()) yield return null;
+            Check("steering does nothing on the start screen", Mathf.Abs(player.x) < 1, $"x {player.x:F1} with D held");
+            var step = Run(Press());
+            while (step.MoveNext()) yield return null;
+            step = Run(Press(Key.Enter));
+            while (step.MoveNext()) yield return null;
+            Check("Enter on PLAY starts the game", game.Menu.Current == GameMenu.Page.None && !game.cameraRig.showcase,
+                $"{game.Menu.Current}");
+            InputSystem.RemoveDevice(keyboard);
+            yield return "playing";
+
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            step = Run(Press(Key.Escape));
+            while (step.MoveNext()) yield return null;
+            Check("Escape pauses", game.Paused, $"{game.Menu.Current}");
+            Check("pause menu offers resume, main menu and quit", game.Menu.Centre("RESUME") != null &&
+                game.Menu.Centre("MAIN MENU") != null && game.Menu.Centre("QUIT GAME") != null, "all three");
+            step = Run(Press(Key.Escape));
+            while (step.MoveNext()) yield return null;
+            Check("Escape resumes", game.Menu.Current == GameMenu.Page.None, $"{game.Menu.Current}");
+            step = Run(Press(Key.Escape));
+            while (step.MoveNext()) yield return null;
+            step = Run(Press(Key.DownArrow));
+            while (step.MoveNext()) yield return null;
+            step = Run(Press(Key.Enter));
+            while (step.MoveNext()) yield return null;
+            Check("MAIN MENU returns to the start screen", game.Menu.Current == GameMenu.Page.Title && game.cameraRig.showcase &&
+                game.Menu.Centre("PLAY") != null && game.Menu.Centre("QUIT") != null, $"{game.Menu.Current}");
+            step = Run(Press(Key.Space));
+            while (step.MoveNext()) yield return null;
+            var s = player.s;
+            var settle = Wait(2);
+            while (settle.MoveNext()) yield return null;
+            Check("playing again", game.Menu.Current == GameMenu.Page.None && player.s > s, $"{game.Menu.Current}");
+            Shot(game, "play_again");
+            InputSystem.RemoveDevice(keyboard);
+        }
+
+        /// <summary>As <see cref="KeyMenus"/>, by tapping the screen.</summary>
+        static IEnumerator TouchMenus(DrivingGame game)
+        {
+            var screen = InputSystem.AddDevice<Touchscreen>();
+            var id = 1000;
+            IEnumerator Tap(Vector2 at)
+            {
+                id++;
+                InputSystem.QueueStateEvent(screen, new TouchState
+                    { touchId = id, phase = UnityEngine.InputSystem.TouchPhase.Began, position = at });
+                for (var i = 0; i < 3; i++) yield return null;
+                InputSystem.QueueStateEvent(screen, new TouchState
+                    { touchId = id, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = at });
+                var wait = Wait(0.3f);
+                while (wait.MoveNext()) yield return null;
+            }
+            IEnumerator TapItem(string label)
+            {
+                var at = game.Menu.Centre(label);
+                if (at == null) throw new InvalidOperationException($"No {label} button on {game.Menu.Current}");
+                return Tap(at.Value);
+            }
+            var pauseButton = DriveHud.Place(DriveHud.Button.Pause, Screen.safeArea).centre;
+
+            var step = TapItem("PLAY");
+            while (step.MoveNext()) yield return null;
+            Check("tapping PLAY starts the game", game.Menu.Current == GameMenu.Page.None && !game.cameraRig.showcase,
+                $"{game.Menu.Current}");
+            InputSystem.RemoveDevice(screen);
+            yield return "playing";
+
+            screen = InputSystem.AddDevice<Touchscreen>();
+            step = Tap(pauseButton);
+            while (step.MoveNext()) yield return null;
+            Check("pause button pauses", game.Paused, $"{game.Menu.Current}");
+            step = TapItem("RESUME");
+            while (step.MoveNext()) yield return null;
+            Check("tapping RESUME drives on", game.Menu.Current == GameMenu.Page.None, $"{game.Menu.Current}");
+            step = Tap(pauseButton);
+            while (step.MoveNext()) yield return null;
+            step = TapItem("MAIN MENU");
+            while (step.MoveNext()) yield return null;
+            Check("MAIN MENU returns to the start screen", game.Menu.Current == GameMenu.Page.Title && game.cameraRig.showcase,
+                $"{game.Menu.Current}");
+            step = TapItem("PLAY");
+            while (step.MoveNext()) yield return null;
+            var s = game.World.player.s;
+            var settle = Wait(2);
+            while (settle.MoveNext()) yield return null;
+            Check("playing again", game.Menu.Current == GameMenu.Page.None && game.World.player.s > s, $"{game.Menu.Current}");
+            Shot(game, "play_again");
+            InputSystem.RemoveDevice(screen);
+        }
+
         static IEnumerator Keys(DrivingGame game)
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
@@ -318,9 +467,9 @@ namespace CarGame.EditorTools
             step = Hold(0.5f, Key.W);
             while (step.MoveNext()) yield return null;
             Check("Space pauses", game.Paused && Math.Abs(player.s - at) < 0.01, $"moved {player.s - at:F2} m while paused");
-            step = Hold(0.2f, Key.Space);
+            step = Hold(0.2f, Key.Escape);
             while (step.MoveNext()) yield return null;
-            Check("Space resumes", !game.Paused && player.s > at, $"moved {player.s - at:F1} m");
+            Check("Escape resumes", !game.Paused && player.s > at, $"moved {player.s - at:F1} m");
 
             InputSystem.RemoveDevice(keyboard);
         }

@@ -1,6 +1,6 @@
 # car-game PLAN
 
-Status: **APPROVED with changes, 2026-11-27.** Phase 1: **signed off 2026-11-27.** Phase 2: first slice (peaceful drive) built and released as 0.2.0. Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
+Status: **APPROVED with changes, 2026-11-27.** Phase 1: **signed off 2026-11-27.** Phase 2: first slice (peaceful drive) built and released as 0.2.0; row traffic and menus in 0.3.0. Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
 
 ## 0. Machine report
 
@@ -252,8 +252,20 @@ Build order steps 3 and 4. `ef21517` is the version before it.
 1. Excuse the road check while the player is under 60 km/h (and 10 s after)?
 2. Replace the 130 km/h weaving check's driver with the checker-following one, or keep it and improve the simple driver?
 
+### Start screen and pause menu, 2026-11-29 (version 0.3.0)
+
+Asked for: a start menu with play and quit, in the style of My City's.
+
+- Start screen (`UI/GameMenu`): CARZOOM, **PLAY**, **QUIT** on a panel to the left. Behind it the car drives itself (`Core/TitleDriver`) while the camera circles it, then swings into the chase view on PLAY.
+- Pause menu: **RESUME**, **MAIN MENU**, **QUIT GAME** (PC only). Esc, Space, gamepad Start, Android back, or the new `II` touch button. Replaces the old "Paused" text.
+- No settings page. No sunset scene: the backdrop is the night road.
+- Phone tier: tail-lamp road streaks now show only from behind a car (they showed in front of cars on the start screen).
+- Checks: `DriveCheck` (PC and phone tier) now covers the start screen and both menus, and passes. Menus and QUIT were also tried in the Linux build on a private headless display (weston + Xwayland). Touch on a real phone is untried.
+- `TitleDriver`: no bumps in 500 simulated 5-minute drives. After a rough drive, going back to the main menu can bump a car in the first 10 s, and 9 of 500 settled at 54 km/h.
+- `SimCheck` still fails **a weaving driver gets through** (see "Row traffic").
+
 ### Next session
-1. Playtest the row traffic on PC, then phone (build order step 5); settle the two decisions above.
+1. Playtest 0.3.0 on the phone (build order step 5); settle the two traffic decisions above.
 2. Two more car models, 3 in total.
 3. Phone frame rate (`adb logcat | grep PERF`) with the new traffic.
 4. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
