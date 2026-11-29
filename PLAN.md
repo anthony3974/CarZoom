@@ -254,7 +254,7 @@ Build order steps 3 and 4. `ef21517` is the version before it.
 
 ### Start screen and pause menu, 2026-11-29 (version 0.3.0)
 
-Asked for: a start menu with play and quit, in the style of My City's.
+Asked for: a start menu with play and quit, in the style of My City's. **Released to F-Droid 2026-11-29** (versionCode 3).
 
 - Start screen (`UI/GameMenu`): CARZOOM, **PLAY**, **QUIT** on a panel to the left. Behind it the car drives itself (`Core/TitleDriver`) while the camera circles it, then swings into the chase view on PLAY.
 - Pause menu: **RESUME**, **MAIN MENU**, **QUIT GAME** (PC only). Esc, Space, gamepad Start, Android back, or the new `II` touch button. Replaces the old "Paused" text.
