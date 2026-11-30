@@ -289,7 +289,7 @@ Asked for: the current mode is a finished game in its own right; make the main m
 | Time attack (built) | Cover 3 km as fast as possible | At the finish | Time | Nothing; see "Time attack" |
 | No collisions (built) | Get as far as possible without touching anything | First touch | Distance | Rules chosen while building; see "No collisions and Survival" |
 | Survival (built) | Get as far as possible while it gets harder | Third hit | Distance | Rules chosen while building; see "No collisions and Survival" |
-| Close calls (suggested by Claude) | Pass cars closely at speed; a chain raises a multiplier, a touch breaks it | 2 minute clock | Points | How close counts; minimum speed |
+| Close calls (built; suggested by Claude) | Pass cars closely at speed; a chain raises a multiplier, a touch breaks it | 2 minute clock | Points | Rules chosen while building; see "Close calls" |
 
 **Shared work, built with the first mode that needs it**
 - Built with Time attack: a fresh run when the mode is picked (Arcade carries on from the start screen's drive), clock and distance on screen, a results screen with RETRY and MAIN MENU, a saved best time.
@@ -364,6 +364,19 @@ Asked for: two more models, a low-height van and a hatchback.
 - **Over the traffic triangle budgets** in section 5, as the sedan already was. Phone frame rate not measured.
 - Playtested on the phone 2026-11-29: "Everything's good."
 
+### Close calls (released in 0.7.0, 2026-11-29, versionCode 7)
+
+Asked for: build it. The numbers below were chosen while building and have not been playtested.
+
+- A countdown, then 2 minutes. A pass counts when the player gets clear of a car it came up behind, at 120 km/h or more.
+- Gap between the two cars' sides at its narrowest: under 1 m is CLOSE (100 points), under 0.45 m VERY CLOSE (250). Cars each in the middle of neighbouring lanes are 1.74 m apart, so a call takes steering toward the car.
+- Each call in a chain multiplies by one more, up to 5. The chain ends after 5 s without a call, or at any touch of a car or barrier. A car just touched does not count until it has got ahead again.
+- No forced speed. Best score saved; a run without points never counts as a best.
+- Long score messages are drawn small under the run's figures, clear of the road.
+- Bot drivers, 60 drives each: the route planner passes a median 80 cars in 2 minutes, 2.1 s apart (90% within 2.8 s), 3% of them within 1 m. It does not aim for close passes, so its scores say little (median 200).
+- Code: `Core/CloseCalls`.
+- Checks: `DriveCheck` (PC and phone tier) covers far, close, very close and slow passes, the chain lapsing and breaking, a touched car, both results. Screens looked at in a phone-shaped Linux build. Not yet driven by hand.
+
 ### Playtest of 0.6.0 (2026-11-29)
 
 All 15 checks on the CarZoom Playtest checklist ticked: stick steering (including the left edge), brake lights, Time attack, No collisions, Survival, road lights and frame rate. Two had notes:
@@ -371,7 +384,7 @@ All 15 checks on the CarZoom Playtest checklist ticked: stick steering (includin
 - Phone frame rate: "i think this is good" (no figures recorded).
 
 ### Next session
-1. Close calls, the last planned mode.
+1. Playtest Close calls.
 2. Settle the two traffic decisions above.
 3. Engine audio (section 10).
 4. Optional: darken look A toward the reference.

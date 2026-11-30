@@ -24,7 +24,7 @@ namespace CarGame.Core
         /// <summary>Keeps a score if it is the best yet, and says whether it was.</summary>
         public bool Take(float score)
         {
-            if (Best > 0 && (lowerIsBetter ? score >= Best : score <= Best)) return false;
+            if (score <= 0 || Best > 0 && (lowerIsBetter ? score >= Best : score <= Best)) return false;
             PlayerPrefs.SetFloat(key, score);
             PlayerPrefs.Save();
             return true;

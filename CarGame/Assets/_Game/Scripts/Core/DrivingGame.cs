@@ -118,7 +118,7 @@ namespace CarGame.Core
             var record = Mode.record;
             var score = Run.Score;
             var before = record.Best;
-            var line = !record.Take(score) ? "Best " + record.format(before)
+            var line = !record.Take(score) ? before > 0 ? "Best " + record.format(before) : "No best yet"
                 : before > 0 ? "NEW BEST!  Was " + record.format(before) : "NEW BEST!";
             Menu.ShowResults(Run.Ending, record.format(score), line);
         }

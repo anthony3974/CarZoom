@@ -171,7 +171,7 @@ namespace CarGame.UI
                     Mathf.Clamp01((HintTime - shown) / 2) * 0.8f);
         }
 
-        /// <summary>A run's figures at the top, and the countdown and its news above the car.</summary>
+        /// <summary>A run's figures at the top, then the countdown and its news.</summary>
         void Score(Rect area, float u)
         {
             var top = Screen.height - area.yMax + 0.15f * u;
@@ -179,10 +179,16 @@ namespace CarGame.UI
             big.fontSize = (int)(u * 0.65f);
             Write(new Rect(0, top, Screen.width, 0.8f * u), run.Headline, big, 0.9f);
             Write(new Rect(0, top + 0.75f * u, Screen.width, 0.45f * u), run.Detail, small, 0.75f);
-            big.fontSize = (int)(u * 1.8f);
             // The numbers, then GO for the first second.
             var word = run.Waiting > 0 ? Mathf.CeilToInt(run.Waiting - 0.001f).ToString() : run.Time < 1 ? "GO" : run.News;
-            if (word != null) Write(new Rect(0, Screen.height * 0.25f, Screen.width, 2.2f * u), word, big, 0.95f);
+            if (word != null)
+            {
+                // A number or a short word fills the middle; a longer line stays small, clear of the road.
+                var brief = word.Length <= 4;
+                big.fontSize = (int)(u * (brief ? 1.8f : 0.7f));
+                Write(brief ? new Rect(0, Screen.height * 0.25f, Screen.width, 2.2f * u)
+                    : new Rect(0, top + 2 * u, Screen.width, 0.9f * u), word, big, 0.95f);
+            }
             big.fontSize = size;
         }
 

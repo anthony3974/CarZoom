@@ -23,8 +23,12 @@ namespace CarGame.Core
         public static readonly GameMode Survival = new GameMode("SURVIVAL", "Three hits. The pace rises.",
             () => new Core.Survival(), new Record("survival.best", false, metres => Run.Km(metres)));
 
+        /// <summary>Points for close passes against the clock. See <see cref="Core.CloseCalls"/>.</summary>
+        public static readonly GameMode CloseCalls = new GameMode("CLOSE CALLS", "Close passes, 2 minutes.",
+            () => new Core.CloseCalls(), new Record("closecalls.best", false, Core.CloseCalls.Format));
+
         /// <summary>Every mode that can be played, in the order shown.</summary>
-        public static readonly GameMode[] All = { Arcade, TimeAttack, NoCollisions, Survival };
+        public static readonly GameMode[] All = { Arcade, TimeAttack, NoCollisions, Survival, CloseCalls };
 
         public readonly string name, summary;
         /// <summary>The best score, in modes that have one.</summary>

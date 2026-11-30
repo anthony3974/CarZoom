@@ -518,6 +518,106 @@ namespace CarGame.EditorTools
                 Mathf.Abs(record.Best - survival.Score) < 0.01f, game.Menu.Report);
             pause = Wait(1);
             while (pause.MoveNext()) yield return null;
+
+            // Holds the first car at a distance along the road and a gap to the side of the player's.
+            IEnumerator Beside(float along, float gap)
+            {
+                var moment = Wait(0.1f, () =>
+                {
+                    ClearRoad(game);
+                    var player = game.World.player;
+                    var car = game.World.traffic[0];
+                    car.s = car.previousS = player.s + along;
+                    car.x = car.previousX = player.x + 2 * RoadModel.CarHalfWidth + gap;
+                    car.v = player.v;
+                    car.vx = car.shove = 0;
+                });
+                while (moment.MoveNext()) yield return null;
+            }
+            // Takes the player past the first car, at a speed.
+            IEnumerator Pass(float gap, float speed = 45)
+            {
+                Centre();
+                game.World.player.v = speed;
+                foreach (var along in new[] { 7f, 0f, -7f })
+                {
+                    var part = Beside(along, gap);
+                    while (part.MoveNext()) yield return null;
+                }
+            }
+
+            step = Choose("MAIN MENU", "PLAY", "CLOSE CALLS");
+            while (step.MoveNext()) yield return null;
+            Check("CLOSE CALLS starts a fresh run", game.Run is CloseCalls && game.Run.Waiting > 2 &&
+                game.World.player.s < 100, $"{game.Mode.name}");
+            game.autopilot = _ => new Vehicle.DriveControls { throttle = 1 };
+            go = Go();
+            while (go.MoveNext()) yield return null;
+            var calls = (CloseCalls)game.Run;
+            step = Clear(1.2f);
+            while (step.MoveNext()) yield return null;
+            step = Pass(1.74f);
+            while (step.MoveNext()) yield return null;
+            Check("passing a lane apart scores nothing", calls.Points == 0 && calls.Chain == 0, calls.Headline);
+            step = Pass(0.7f);
+            while (step.MoveNext()) yield return null;
+            Check("a close pass scores and is announced", calls.Points == CloseCalls.ClosePoints && calls.Chain == 1 &&
+                calls.News == "CLOSE  +100", $"{calls.Headline}, {calls.News}");
+            step = Pass(0.2f);
+            while (step.MoveNext()) yield return null;
+            var points = CloseCalls.ClosePoints + 2 * CloseCalls.VeryClosePoints;
+            Check("a very close pass next scores more, doubled", calls.Points == points && calls.Chain == 2 &&
+                calls.Detail.Contains("×3"), $"{calls.Headline}, {calls.Detail}");
+            game.autopilot = _ => new Vehicle.DriveControls { brake = 1 };
+            step = Pass(0.5f, 25);
+            while (step.MoveNext()) yield return null;
+            Check("a slow pass does not count", calls.Points == points, $"{game.World.player.v * 3.6f:F0} km/h, {calls.Headline}");
+            game.autopilot = _ => new Vehicle.DriveControls { throttle = 1 };
+            step = Clear(CloseCalls.ChainTime);
+            while (step.MoveNext()) yield return null;
+            Check("a chain lapses without another call", calls.Chain == 0, calls.Detail);
+            step = Pass(0.7f);
+            while (step.MoveNext()) yield return null;
+            points += CloseCalls.ClosePoints;
+            Centre();
+            step = Beside(7, 0.7f);
+            while (step.MoveNext()) yield return null;
+            step = Ram();
+            while (step.MoveNext()) yield return null;
+            Check("a touch breaks the chain but not the run", calls.Chain == 0 && calls.Points == points &&
+                !calls.Finished && calls.News == "CHAIN LOST", $"{calls.Headline}, {calls.News}");
+            Centre();
+            foreach (var along in new[] { 0f, -7f })
+            {
+                step = Beside(along, 0.5f);
+                while (step.MoveNext()) yield return null;
+            }
+            Check("passing the car just touched does not count", calls.Points == points, calls.Headline);
+            // The two minutes are skipped over.
+            var clockOf = typeof(CarGame.Core.Run).GetProperty("Time");
+            clockOf.SetValue(calls, CloseCalls.Duration - 0.3);
+            step = Clear(0.6f);
+            while (step.MoveNext()) yield return null;
+            record = GameMode.CloseCalls.record;
+            Check("time up shows the points and keeps the best", calls.Finished && game.Menu.Current == GameMenu.Page.Results &&
+                game.Menu.Report.Contains("TIME UP") && game.Menu.Report.Contains(CloseCalls.Format(points)) &&
+                game.Menu.Report.Contains("NEW BEST") && Mathf.Abs(record.Best - points) < 0.01f, game.Menu.Report);
+            pause = Wait(1);
+            while (pause.MoveNext()) yield return null;
+            step = Choose("RETRY");
+            while (step.MoveNext()) yield return null;
+            go = Go();
+            while (go.MoveNext()) yield return null;
+            clockOf.SetValue(game.Run, CloseCalls.Duration - 0.3);
+            step = Clear(0.6f);
+            while (step.MoveNext()) yield return null;
+            Check("a run without points leaves the best", game.Menu.Current == GameMenu.Page.Results &&
+                Mathf.Abs(record.Best - points) < 0.01f && game.Menu.Report.Contains("Best " + CloseCalls.Format(points)),
+                game.Menu.Report);
+            pause = Wait(1);
+            while (pause.MoveNext()) yield return null;
+            game.autopilot = null;
+
             step = Choose("MAIN MENU", "PLAY", "ARCADE");
             while (step.MoveNext()) yield return null;
             Check("Arcade has no least speed afterwards", game.Run == null && game.World.player.least == 0, game.Mode.name);
