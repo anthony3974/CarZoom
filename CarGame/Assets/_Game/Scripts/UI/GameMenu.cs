@@ -84,7 +84,7 @@ namespace CarGame.UI
             else if (Current == Page.Pause)
             {
                 Add("RESUME", () => Show(Page.None), true);
-                if (Mode == GameMode.TimeAttack) Add("RETRY", () => Play(Mode));
+                if (Mode.record != null) Add("RETRY", () => Play(Mode));
                 Add("MAIN MENU", MainMenu);
                 if (!Application.isMobilePlatform) Add("QUIT GAME", Quit);
             }
@@ -99,8 +99,8 @@ namespace CarGame.UI
         void Add(string label, System.Action act, bool accent = false, string note = null) =>
             items.Add(new Item { label = label, note = note, act = act, accent = accent });
 
-        static string Note(GameMode mode) => mode == GameMode.TimeAttack && TimeAttack.Best > 0
-            ? $"{mode.summary}  Best {TimeAttack.Format(TimeAttack.Best)}" : mode.summary;
+        static string Note(GameMode mode) => mode.record != null && mode.record.Best > 0
+            ? $"{mode.summary}  Best {mode.record.format(mode.record.Best)}" : mode.summary;
 
         void Play(GameMode mode)
         {

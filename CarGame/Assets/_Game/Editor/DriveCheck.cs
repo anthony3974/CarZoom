@@ -33,7 +33,7 @@ namespace CarGame.EditorTools
         static double started;
         static int lastFrame = -1;
         static bool failed, phoneRun, optionsEnabled, done;
-        static float bestBefore;
+        static Dictionary<string, float> bestsBefore;
         static EnterPlayModeOptions options;
         static InputSettings.EditorInputBehaviorInPlayMode inputBehaviour;
         static InputSettings.BackgroundBehavior background;
@@ -47,9 +47,9 @@ namespace CarGame.EditorTools
             Directory.CreateDirectory(output);
             if (!Application.isBatchMode) throw new InvalidOperationException("Run this check with -batchmode");
             ShaderUtil.allowAsyncCompilation = false;
-            // The check starts without a best time and puts the real one back afterwards.
-            bestBefore = TimeAttack.Best;
-            PlayerPrefs.DeleteKey(TimeAttack.BestKey);
+            // The check starts without best scores and puts the real ones back afterwards.
+            bestsBefore = GameMode.All.Where(m => m.record != null).ToDictionary(m => m.record.key, m => m.record.Best);
+            foreach (var key in bestsBefore.Keys) PlayerPrefs.DeleteKey(key);
             EditorSceneManager.OpenScene(DriveScene.ScenePath);
             // Not saved: the phone tier and touch controls.
             if (phoneRun) Object.FindFirstObjectByType<PhoneMode>().forcePhone = true;
@@ -221,8 +221,8 @@ namespace CarGame.EditorTools
             while (menus.MoveNext()) yield return null;
             var seam = Seam(game);
             while (seam.MoveNext()) yield return null;
-            var timed = TimeAttackRuns(game);
-            while (timed.MoveNext()) yield return null;
+            var scored = ScoredRuns(game);
+            while (scored.MoveNext()) yield return null;
         }
 
         /// <summary>
@@ -271,10 +271,11 @@ namespace CarGame.EditorTools
 
         /// <summary>Clears the road around the player so that pedals can be measured without bumps.</summary>
         /// <summary>
-        /// Time attack from the mode screen: countdown, clock, pause, retry, two finishes and the way
-        /// out. Menus are tapped; the car is driven by script and jumped to just short of the line.
+        /// The scored modes from the mode screen: countdown, pause, retry, endings, best scores and
+        /// the way out. Menus are tapped and the car is driven by script. For Time attack it is jumped
+        /// to just short of the line; hits are made by putting a car on it or it on a barrier.
         /// </summary>
-        static IEnumerator TimeAttackRuns(DrivingGame game)
+        static IEnumerator ScoredRuns(DrivingGame game)
         {
             var screen = InputSystem.AddDevice<Touchscreen>();
             var id = 2000;
@@ -327,8 +328,8 @@ namespace CarGame.EditorTools
             wait = Wait(1);
             while (wait.MoveNext()) yield return null;
             Check("after the countdown the player drives and the clock runs", game.World.player.v < speed - 5 &&
-                game.BrakeLightsOn && game.Run.Time > 0.8 && game.Run.Time < 1.3 && game.Run.ToGo < TimeAttack.Distance,
-                $"{game.Run.Time:F2} s, {game.Run.ToGo:F0} m to go");
+                game.BrakeLightsOn && game.Run.Time > 0.8 && game.Run.Time < 1.3 && ((TimeAttack)game.Run).ToGo < TimeAttack.Distance,
+                $"{game.Run.Time:F2} s, {((TimeAttack)game.Run).ToGo:F0} m to go");
 
             game.Menu.Show(GameMenu.Page.Pause);
             yield return null;
@@ -350,7 +351,7 @@ namespace CarGame.EditorTools
                 while (go.MoveNext()) yield return null;
                 wait = Wait(late);
                 while (wait.MoveNext()) yield return null;
-                Jump(game.Run.ToGo - 40);
+                Jump(((TimeAttack)game.Run).ToGo - 40);
                 var run = game.Run;
                 var started = Time.time;
                 while (!run.Finished && Time.time - started < 10) yield return null;
@@ -369,7 +370,7 @@ namespace CarGame.EditorTools
                 if (first == 0)
                 {
                     first = time;
-                    Check("the first time is the best", Mathf.Abs(TimeAttack.Best - time) < 0.001f &&
+                    Check("the first time is the best", Mathf.Abs(GameMode.TimeAttack.record.Best - time) < 0.001f &&
                         game.Menu.Report.Contains("NEW BEST"), game.Menu.Report);
                     step = Tap("RETRY");
                     while (step.MoveNext()) yield return null;
@@ -377,7 +378,7 @@ namespace CarGame.EditorTools
                         $"{game.Menu.Current}");
                 }
                 else
-                    Check("a slower time leaves the best", time > first && Mathf.Abs(TimeAttack.Best - first) < 0.001f &&
+                    Check("a slower time leaves the best", time > first && Mathf.Abs(GameMode.TimeAttack.record.Best - first) < 0.001f &&
                         game.Menu.Report.Contains("Best " + TimeAttack.Format(first)), game.Menu.Report);
             }
             Check("times are written as minutes and seconds", TimeAttack.Format(62.456) == "1:02.45", TimeAttack.Format(62.456));
@@ -391,6 +392,135 @@ namespace CarGame.EditorTools
                 while (step.MoveNext()) yield return null;
             }
             Check("Arcade has no clock", game.Mode == GameMode.Arcade && game.Run == null && !game.Menu.Open, game.Mode.name);
+
+            IEnumerator Choose(params string[] labels)
+            {
+                foreach (var label in labels)
+                {
+                    var tap = Tap(label);
+                    while (tap.MoveNext()) yield return null;
+                }
+            }
+            // Drives on with the traffic kept out of the way.
+            IEnumerator Clear(float seconds, Action each = null)
+            {
+                var clear = Wait(seconds, () =>
+                {
+                    ClearRoad(game);
+                    each?.Invoke();
+                });
+                while (clear.MoveNext()) yield return null;
+            }
+            // Puts a car on the player's and gives the game a few steps to notice.
+            IEnumerator Ram()
+            {
+                var player = game.World.player;
+                var car = game.World.traffic[0];
+                car.s = car.previousS = player.s + RoadModel.CarHalfLength;
+                car.x = car.previousX = player.x;
+                var moment = Wait(0.15f);
+                while (moment.MoveNext()) yield return null;
+            }
+            void Centre()
+            {
+                var player = game.World.player;
+                player.x = player.previousX = player.vx = 0;
+            }
+
+            game.autopilot = _ => new Vehicle.DriveControls { brake = 1 };
+            game.Menu.Show(GameMenu.Page.Pause);
+            step = Choose("MAIN MENU", "PLAY");
+            while (step.MoveNext()) yield return null;
+            Check("the mode screen offers every mode", GameMode.All.All(m => game.Menu.Centre(m.name) != null) &&
+                game.Menu.Centre("BACK") != null, string.Join(", ", GameMode.All.Select(m => m.name)));
+
+            step = Choose("NO COLLISIONS");
+            while (step.MoveNext()) yield return null;
+            Check("NO COLLISIONS starts a fresh run", game.Run is NoCollisions && game.Run.Waiting > 2 &&
+                game.World.player.s < 100 && game.World.player.least == 0, $"{game.Mode.name}");
+            go = Go();
+            while (go.MoveNext()) yield return null;
+            step = Clear(5);
+            while (step.MoveNext()) yield return null;
+            var least = NoCollisions.LeastSpeed;
+            Check("braking stops at the least speed", Mathf.Abs(game.World.player.v - least) < 0.5f && game.BrakeLightsOn &&
+                !game.Run.Finished && game.Run.Covered > 100,
+                $"{game.World.player.v * 3.6f:F0} km/h with the brake held, {game.Run.Covered:F0} m");
+            game.Menu.Show(GameMenu.Page.Pause);
+            Check("its pause menu offers retry", game.Menu.Centre("RETRY") != null, "RETRY");
+            game.Menu.Show(GameMenu.Page.None);
+            yield return null;
+            var drive = game.Run;
+            step = Ram();
+            while (step.MoveNext()) yield return null;
+            var record = GameMode.NoCollisions.record;
+            Check("touching a car ends the run", drive.Finished && game.Menu.Current == GameMenu.Page.Results &&
+                game.Menu.Report.Contains("CRASHED") && game.Menu.Report.Contains("NEW BEST") &&
+                Mathf.Abs(record.Best - drive.Score) < 0.01f, game.Menu.Report);
+            var kept = record.Best;
+            step = Clear(1);
+            while (step.MoveNext()) yield return null;
+            game.autopilot = null;
+            step = Choose("RETRY");
+            while (step.MoveNext()) yield return null;
+            go = Go();
+            while (go.MoveNext()) yield return null;
+            step = Clear(0.4f);
+            while (step.MoveNext()) yield return null;
+            drive = game.Run;
+            Check("a new run is under way", !drive.Finished && drive.Covered > 0 && !game.Menu.Open, $"{drive.Covered:F0} m");
+            game.World.player.x = game.World.player.previousX = RoadModel.Limit;
+            step = Clear(0.15f);
+            while (step.MoveNext()) yield return null;
+            Check("touching a barrier ends it too, and a shorter run leaves the best", drive.Finished &&
+                game.Menu.Current == GameMenu.Page.Results && drive.Score < kept && Mathf.Abs(record.Best - kept) < 0.01f &&
+                game.Menu.Report.Contains("Best "), game.Menu.Report);
+            var pause = Wait(1);
+            while (pause.MoveNext()) yield return null;
+
+            step = Choose("MAIN MENU", "PLAY", "SURVIVAL");
+            while (step.MoveNext()) yield return null;
+            Check("SURVIVAL starts a fresh run", game.Run is Survival && game.Run.Waiting > 2 &&
+                game.World.player.s < 100, $"{game.Mode.name}");
+            go = Go();
+            while (go.MoveNext()) yield return null;
+            var survival = (Survival)game.Run;
+            step = Clear(4);
+            while (step.MoveNext()) yield return null;
+            Check("the least speed rises", survival.Pace > Survival.FirstPace + 0.2f &&
+                game.World.player.v > survival.Pace - 0.5f,
+                $"{Survival.FirstPace * 3.6f:F0} to {survival.Pace * 3.6f:F1} km/h, driving {game.World.player.v * 3.6f:F0}");
+            step = Ram();
+            while (step.MoveNext()) yield return null;
+            Check("a hit costs one of three and is announced", survival.Left == 2 && !survival.Finished &&
+                survival.News == "HIT!", $"{survival.Left} left");
+            step = Ram();
+            while (step.MoveNext()) yield return null;
+            Check("a second hit at once does not count", survival.Left == 2, $"{survival.Left} left");
+            Centre();
+            step = Clear(2.5f);
+            while (step.MoveNext()) yield return null;
+            game.autopilot = _ => new Vehicle.DriveControls { steer = 1 };
+            game.World.player.x = game.World.player.previousX = RoadModel.Limit;
+            step = Clear(3.5f);
+            while (step.MoveNext()) yield return null;
+            Check("a long scrape along a barrier counts once", survival.Left == 1 && !survival.Finished,
+                $"{survival.Left} left after 3.5 s against it");
+            game.autopilot = null;
+            Centre();
+            step = Clear(2.5f);
+            while (step.MoveNext()) yield return null;
+            step = Ram();
+            while (step.MoveNext()) yield return null;
+            record = GameMode.Survival.record;
+            Check("the third hit ends the run", survival.Finished && survival.Left == 0 &&
+                game.Menu.Current == GameMenu.Page.Results && game.Menu.Report.Contains("OUT") &&
+                Mathf.Abs(record.Best - survival.Score) < 0.01f, game.Menu.Report);
+            pause = Wait(1);
+            while (pause.MoveNext()) yield return null;
+            step = Choose("MAIN MENU", "PLAY", "ARCADE");
+            while (step.MoveNext()) yield return null;
+            Check("Arcade has no least speed afterwards", game.Run == null && game.World.player.least == 0, game.Mode.name);
             InputSystem.RemoveDevice(screen);
         }
 
@@ -771,8 +901,9 @@ namespace CarGame.EditorTools
             File.WriteAllText(Path.Combine(output, "drive.txt"),
                 $"{(ok ? "PASS" : "FAIL")} {how}{(phoneRun ? " (phone tier)" : "")}\n{string.Join("\n", lines)}\n" +
                 $"errors {errors.Count}\n{string.Join("\n", errors.Take(10))}\n");
-            if (bestBefore > 0) PlayerPrefs.SetFloat(TimeAttack.BestKey, bestBefore);
-            else PlayerPrefs.DeleteKey(TimeAttack.BestKey);
+            foreach (var best in bestsBefore)
+                if (best.Value > 0) PlayerPrefs.SetFloat(best.Key, best.Value);
+                else PlayerPrefs.DeleteKey(best.Key);
             PlayerPrefs.Save();
             EditorSettings.enterPlayModeOptionsEnabled = optionsEnabled;
             EditorSettings.enterPlayModeOptions = options;

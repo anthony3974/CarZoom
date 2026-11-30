@@ -27,6 +27,11 @@ namespace CarGame.Vehicle
         public float wheel;
         /// <summary>How far down the brake pedal was in the last step.</summary>
         public float pedal;
+        /// <summary>
+        /// A speed the car is held to, for modes that set one: braking stops there, and below it the
+        /// car accelerates by itself. Zero for none.
+        /// </summary>
+        public float least;
 
         public void Step(DriveControls controls, float dt)
         {
@@ -36,7 +41,8 @@ namespace CarGame.Vehicle
             if (brake > 0) throttle = 0;
             pedal = brake;
 
-            v = Speed(v, throttle, brake, dt);
+            if (v < least) v = Speed(v, 1, 0, dt);
+            else v = Mathf.Max(Speed(v, throttle, brake, dt), least);
             vx += (steer * Reach(v) - vx) * Response(dt);
             wheel += (steer - wheel) * (1 - Mathf.Exp(-dt / 0.08f));
 

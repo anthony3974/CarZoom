@@ -7,7 +7,7 @@ namespace CarGame.Core
 {
     /// <summary>
     /// The whole drive as numbers: the player, a fixed pool of traffic around them, and the steps
-    /// that move everything. There is no score, no damage and no end.
+    /// that move everything. Scores and endings belong to the modes: see <see cref="Run"/>.
     /// </summary>
     public class DriveWorld
     {
@@ -35,6 +35,8 @@ namespace CarGame.Core
         /// <summary>Bumps so far, and the hardest one since it was last read, m/s.</summary>
         public int hits;
         float impact;
+        /// <summary>The player touched a car or a barrier in the last step, however lightly.</summary>
+        public bool touched;
 
         public DriveWorld(int cars, int seed)
         {
@@ -96,6 +98,7 @@ namespace CarGame.Core
 
         public void Step(DriveControls controls, float dt = StepTime)
         {
+            touched = false;
             player.previousS = player.s;
             player.previousX = player.x;
             foreach (var car in traffic)

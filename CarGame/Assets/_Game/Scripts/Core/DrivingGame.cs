@@ -30,8 +30,8 @@ namespace CarGame.Core
         public bool Paused => Menu && Menu.Current == GameMenu.Page.Pause;
         /// <summary>The mode being played.</summary>
         public GameMode Mode => Menu ? Menu.Mode : GameMode.Arcade;
-        /// <summary>The time attack under way or just finished; none in other modes.</summary>
-        public TimeAttack Run { get; private set; }
+        /// <summary>The scored run under way or just finished; none in Arcade.</summary>
+        public Run Run { get; private set; }
         /// <summary>On the start screen and during a countdown the player is not yet driving.</summary>
         bool SelfDriving => Menu.OnStartScreen || (Run != null && Run.Waiting > 0);
         public bool BrakeLightsOn => brakeLights.On;
@@ -92,10 +92,8 @@ namespace CarGame.Core
         /// <summary>A mode was picked, or picked again. Arcade carries on from the drive behind the menu.</summary>
         void Begin(GameMode mode)
         {
-            Run = null;
-            if (mode != GameMode.TimeAttack) return;
-            NewWorld();
-            Run = new TimeAttack();
+            Run = mode.Start();
+            if (Run != null) NewWorld();
         }
 
         /// <summary>Back to the main menu. A run leaves the road in no state to idle on, so it is cleared.</summary>
@@ -114,14 +112,15 @@ namespace CarGame.Core
             cameraRig.followX = cameraRig.shake = 0;
         }
 
-        /// <summary>The finish line: the road stops here behind the results.</summary>
+        /// <summary>The end of a run: the road stops here behind the results.</summary>
         void Finish()
         {
-            var time = (float)Run.Time;
-            var before = TimeAttack.Best;
-            var line = !TimeAttack.Record(time) ? "Best " + TimeAttack.Format(before)
-                : before > 0 ? "NEW BEST!  Was " + TimeAttack.Format(before) : "NEW BEST!";
-            Menu.ShowResults("FINISHED", TimeAttack.Format(time), line);
+            var record = Mode.record;
+            var score = Run.Score;
+            var before = record.Best;
+            var line = !record.Take(score) ? "Best " + record.format(before)
+                : before > 0 ? "NEW BEST!  Was " + record.format(before) : "NEW BEST!";
+            Menu.ShowResults(Run.Ending, record.format(score), line);
         }
 
         void OnApplicationPause(bool away)
@@ -162,7 +161,7 @@ namespace CarGame.Core
                 applied = SelfDriving ? TitleDriver.Drive(World) : autopilot != null ? autopilot(World) : controls;
                 World.Step(applied);
                 accumulator -= DriveWorld.StepTime;
-                finished = Run != null && !Menu.OnStartScreen && Run.Step(World.player, DriveWorld.StepTime);
+                finished = Run != null && !Menu.OnStartScreen && Run.Step(World, DriveWorld.StepTime);
             }
             LastControls = applied;
             if (finished)

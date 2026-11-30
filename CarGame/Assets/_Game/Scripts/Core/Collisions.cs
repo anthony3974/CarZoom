@@ -44,6 +44,7 @@ namespace CarGame.Core
             else side = sideways / Width < lengthways / Length;
 
             var player = a as Vehicle.PlayerCar;
+            if (player != null) world.touched = true;
             var massA = player != null ? PlayerMass : TrafficMass;
             var shareA = TrafficMass / (massA + TrafficMass);
             var other = a as TrafficCar;
@@ -110,6 +111,7 @@ namespace CarGame.Core
             var player = world.player;
             if (Mathf.Abs(player.x) >= RoadModel.Limit)
             {
+                world.touched = true;
                 var side = Mathf.Sign(player.x);
                 var into = player.vx * side;
                 player.x = side * RoadModel.Limit;

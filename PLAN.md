@@ -287,14 +287,35 @@ Asked for: the current mode is a finished game in its own right; make the main m
 | Mode | Goal | Ends | Score | To decide |
 |---|---|---|---|---|
 | Time attack (built) | Cover 3 km as fast as possible | At the finish | Time | Nothing; see "Time attack" |
-| No collisions | Get as far as possible without touching a car | First touch | Distance | Whether barriers count. Meaning confirmed 2026-11-29: avoid hitting anything |
-| Survival | Last as long as possible while traffic gets harder | Third hit (health bar?) | Distance | Number of hits; what gets harder (speed, density) |
+| No collisions (built) | Get as far as possible without touching anything | First touch | Distance | Rules chosen while building; see "No collisions and Survival" |
+| Survival (built) | Get as far as possible while it gets harder | Third hit | Distance | Rules chosen while building; see "No collisions and Survival" |
 | Close calls (suggested by Claude) | Pass cars closely at speed; a chain raises a multiplier, a touch breaks it | 2 minute clock | Points | How close counts; minimum speed |
 
 **Shared work, built with the first mode that needs it**
 - Built with Time attack: a fresh run when the mode is picked (Arcade carries on from the start screen's drive), clock and distance on screen, a results screen with RETRY and MAIN MENU, a saved best time.
-- Still to build: a count of the player's own hits (see "Crash counter").
+- Built with these two modes: whether the player is touching anything (`DriveWorld.touched`), and Survival's count of hits. The "Crash counter" for Arcade is still not built.
 - The route through traffic is only guaranteed as measured in "Row traffic"; check it again for any mode that ends on a hit or raises speed or density.
+
+### No collisions and Survival (released in 0.6.0, 2026-11-29, versionCode 6)
+
+Asked for: the next two modes.
+
+Rules chosen by Claude while building, all open to change:
+- **Both:** a fresh road, a 3 s countdown, cars and barriers both count, and the car is held to a least speed: braking stops there, and below it the car speeds up by itself. Without that a player could sit behind the 90 km/h traffic for ever.
+- **No collisions:** least speed 130 km/h. The first touch ends the run.
+- **Survival:** the third hit ends the run. Least speed 110 km/h, rising evenly to 180 km/h over 3 minutes. Nothing counts for 2 s after a hit, and one long touch counts once. Traffic itself does not change.
+- Score is the distance after the countdown; the best of each is saved and shown on the mode screen.
+
+Bot drives (60 seeds, up to 240 s, not kept in the repository):
+
+| Driver | No collisions | Survival |
+|---|---|---|
+| Route planner | never crashed | median 209 s, 11 of 60 still going at 240 s |
+| Simple weaving driver | median 13 s | median 34 s |
+
+- Code: `Core/Run` (countdown and what every scored run shares), `Core/NoCollisions`, `Core/Survival`, `Core/Record` (saved bests), `PlayerCar.least`.
+- Checks: `DriveCheck` (PC and phone tier) covers the least speed, both kinds of touch, Survival's three hits and both endings. Screens looked at in a Linux build. Neither mode has been played by hand.
+- The shared collision size (see "Three car models") now matters more: a touch can end a run with about 14 cm of air at the end of a hatchback.
 
 ### Time attack (released in 0.5.0, 2026-11-29)
 
@@ -307,7 +328,7 @@ Asked for: build it, at the proposed 3 km.
 - Traffic is different every run, so times depend partly on luck.
 - Flat out on an empty road the 3 km takes about 48 s (calculated).
 - Code: `Core/TimeAttack` (rules and best time), driven by `DrivingGame`.
-- Checks: `DriveCheck` (PC and phone tier) covers countdown, clock, pause, retry, both results and the way out, jumping the car to just short of the line. Screens looked at in the Linux build. A whole run has not been driven by hand.
+- Checks: `DriveCheck` (PC and phone tier) covers countdown, clock, pause, retry, both results and the way out, jumping the car to just short of the line. Screens looked at in the Linux build.
 
 ### Brake lights (released in 0.5.0, 2026-11-29)
 
@@ -323,7 +344,7 @@ Asked for: a sensitive steering control like a joystick, sideways only, taken ho
 - The corner is the left 40% of the width and the bottom 60% of the height. A thumb that comes down there steers, wherever it slides afterwards; one that comes in from outside does not.
 - Where the thumb comes down is straight ahead. Full lock is a slide of 14% of the screen height (about 1 cm on the S23 Ultra); the first 6% of that does nothing. Both are constants in `UI/DriveHud`.
 - A faint track and knob show the resting place, and move under the thumb.
-- Checks: `DriveCheck -phone` covers taps, part and full slides, release, a finger from outside, and sliding with gas and brake. Not yet tried by hand on the phone. Android's edge back gesture may catch a slide begun at the very edge of the screen.
+- Checks: `DriveCheck -phone` covers taps, part and full slides, release, a finger from outside, and sliding with gas and brake.
 
 ### Three car models (released in 0.4.0, 2026-11-29)
 
@@ -341,17 +362,20 @@ Asked for: two more models, a low-height van and a hatchback.
 - `tools/run.py` generates and checks every car, then renders them all (`renders/iter16`). All checks pass, including surfcheck for each car. `DriveCheck` (PC and phone tier) passes.
 - **All three share one collision box** (4.58 x 1.86 m, `RoadModel`). Bumping the hatchback end to end leaves about 14 cm of air at each end.
 - **Over the traffic triangle budgets** in section 5, as the sedan already was. Phone frame rate not measured.
-- **Awaiting your judgement of the looks.**
+- Playtested on the phone 2026-11-29: "Everything's good."
+
+### Playtest of 0.6.0 (2026-11-29)
+
+All 15 checks on the CarZoom Playtest checklist ticked: stick steering (including the left edge), brake lights, Time attack, No collisions, Survival, road lights and frame rate. Two had notes:
+- Road lights above 128 km/h: "its alright for a home game".
+- Phone frame rate: "i think this is good" (no figures recorded).
 
 ### Next session
-1. Settle the two traffic decisions above (0.4.0 played well on the phone).
-2. Judge the hatchback and van in game.
-3. Phone frame rate (`adb logcat | grep PERF`) with the new traffic.
-4. Light flashing at speeds above 128 km/h: judge by eye now that speed varies. Next lever: temporal anti-aliasing on PC.
-5. Engine audio (section 10).
-6. Playtest 0.5.0 (stick steering, Time attack, brake lights); then the next mode (No collisions proposed, see "Game modes").
-7. Optional: darken look A toward the reference.
-8. Crash counter (above).
+1. Close calls, the last planned mode.
+2. Settle the two traffic decisions above.
+3. Engine audio (section 10).
+4. Optional: darken look A toward the reference.
+5. Crash counter (above).
 
 Known limits:
 - Command-line renders before iter07 (including the iter05 set) had no post processing: a bug, now fixed and checked.

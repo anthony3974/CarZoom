@@ -26,8 +26,8 @@ namespace CarGame.UI
         [System.NonSerialized] public bool touchControls;
         [System.NonSerialized] public int speed;
         [System.NonSerialized] public bool showSpeed = true;
-        /// <summary>The time attack whose clock is shown, if any.</summary>
-        [System.NonSerialized] public TimeAttack run;
+        /// <summary>The scored run whose figures are shown, if any.</summary>
+        [System.NonSerialized] public Run run;
 
         readonly bool[] held = new bool[5];
         // The finger on the stick: where it came down and where it is now, y up.
@@ -163,28 +163,26 @@ namespace CarGame.UI
                 Draw(Button.Look, area, "LOOK");
                 Draw(Button.Pause, area, "II");
             }
-            if (run != null) Clock(area, u);
+            if (run != null) Score(area, u);
             if (!Touching && shown < HintTime)
-                // Below the clock when there is one.
+                // Below the run's figures when there are some.
                 Write(new Rect(0, Screen.height - area.yMax + (run != null ? 1.55f : 0.3f) * u, Screen.width, 0.6f * u),
                     "W gas    S brake    A D steer    C camera    G look    Esc pause", small,
                     Mathf.Clamp01((HintTime - shown) / 2) * 0.8f);
         }
 
-        /// <summary>The time and the distance left at the top, and the countdown above the car.</summary>
-        void Clock(Rect area, float u)
+        /// <summary>A run's figures at the top, and the countdown and its news above the car.</summary>
+        void Score(Rect area, float u)
         {
             var top = Screen.height - area.yMax + 0.15f * u;
             var size = big.fontSize;
             big.fontSize = (int)(u * 0.65f);
-            Write(new Rect(0, top, Screen.width, 0.8f * u), TimeAttack.Format(run.Time), big, 0.9f);
-            Write(new Rect(0, top + 0.75f * u, Screen.width, 0.45f * u),
-                (run.ToGo / 1000).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " km to go", small, 0.75f);
+            Write(new Rect(0, top, Screen.width, 0.8f * u), run.Headline, big, 0.9f);
+            Write(new Rect(0, top + 0.75f * u, Screen.width, 0.45f * u), run.Detail, small, 0.75f);
             big.fontSize = (int)(u * 1.8f);
-            // The numbers, then GO for the first second on the clock.
-            if (run.Waiting > 0 || run.Time < 1)
-                Write(new Rect(0, Screen.height * 0.25f, Screen.width, 2.2f * u),
-                    run.Waiting > 0 ? Mathf.CeilToInt(run.Waiting - 0.001f).ToString() : "GO", big, 0.95f);
+            // The numbers, then GO for the first second.
+            var word = run.Waiting > 0 ? Mathf.CeilToInt(run.Waiting - 0.001f).ToString() : run.Time < 1 ? "GO" : run.News;
+            if (word != null) Write(new Rect(0, Screen.height * 0.25f, Screen.width, 2.2f * u), word, big, 0.95f);
             big.fontSize = size;
         }
 
