@@ -457,7 +457,7 @@ Known limits:
 - [ ] Traffic color variation (stays at 3 car models; replaces the earlier 8+ vehicles with van and truck)
 - [ ] Traffic lane changes with indicators
 - [ ] Near-miss combo, optional boost, camera shake, speed lines, crash sequence
-- [ ] Wind, tire, pass-by, crash and UI sounds; shift sounds
+- [x] Wind, tire, pass-by, crash and UI sounds; shift sounds (made up in code, as in Short Drive, so no third-party audio; by ear on the phone still to do)
 - [ ] 2+ road environments
 - [ ] Sunset variant, designed together before building
 

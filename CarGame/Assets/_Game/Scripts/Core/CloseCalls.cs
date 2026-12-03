@@ -43,6 +43,10 @@ namespace CarGame.Core
         public int Points { get; private set; }
         /// <summary>Calls in the chain now running; none if it has been broken or has lapsed.</summary>
         public int Chain { get; private set; }
+        /// <summary>Calls made so far, whether the latest was a very close one, and chains lost; for the sound.</summary>
+        public int Calls { get; private set; }
+        public bool LastVery { get; private set; }
+        public int Breaks { get; private set; }
         /// <summary>What the next call's points would be multiplied by.</summary>
         public int NextTimes => Mathf.Min(Chain + 1, MostTimes);
 
@@ -55,6 +59,7 @@ namespace CarGame.Core
             if (world.touched && Chain > 0)
             {
                 Chain = 0;
+                Breaks++;
                 Say("CHAIN LOST");
             }
 
@@ -94,6 +99,8 @@ namespace CarGame.Core
             var points = (very ? VeryClosePoints : ClosePoints) * times;
             Points += points;
             Chain++;
+            Calls++;
+            LastVery = very;
             lapse = ChainTime;
             Say($"{(very ? "VERY CLOSE" : "CLOSE")}  +{points}");
         }

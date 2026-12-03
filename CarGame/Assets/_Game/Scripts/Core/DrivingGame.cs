@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CarGame.Rendering;
 using CarGame.Road;
+using CarGame.Sound;
 using CarGame.Traffic;
 using CarGame.UI;
 using CarGame.Vehicle;
@@ -46,6 +47,7 @@ namespace CarGame.Core
         CarView hero;
         readonly List<CarView> traffic = new List<CarView>();
         ClusterDisplay cluster;
+        CarAudio sound;
         BrakeLights brakeLights;
         Transform probe;
         bool phoneTier;
@@ -81,6 +83,10 @@ namespace CarGame.Core
             Menu = gameObject.AddComponent<GameMenu>();
             Menu.played = Begin;
             Menu.left = Leave;
+            sound = gameObject.AddComponent<CarAudio>();
+            sound.game = this;
+            Menu.moved = sound.Moved;
+            Menu.chosen = sound.Chosen;
             Menu.Show(GameMenu.Page.Title);
             ShowMenu();
             drawnS = World.player.s;
@@ -118,9 +124,11 @@ namespace CarGame.Core
             var record = Mode.record;
             var score = Run.Score;
             var before = record.Best;
-            var line = !record.Take(score) ? before > 0 ? "Best " + record.format(before) : "No best yet"
+            var best = record.Take(score);
+            var line = !best ? before > 0 ? "Best " + record.format(before) : "No best yet"
                 : before > 0 ? "NEW BEST!  Was " + record.format(before) : "NEW BEST!";
             Menu.ShowResults(Run.Ending, record.format(score), line);
+            sound.Finished(best);
         }
 
         void OnApplicationPause(bool away)

@@ -18,6 +18,18 @@ Every scored mode starts with a 3 second countdown and keeps your best score on 
 
 In **Close calls**, a pass with less than 1 m between the cars' sides scores 100 points, and less than 0.45 m scores 250. Each call in a chain raises the multiplier, up to ×5. The chain ends after 5 seconds without a call, or when you touch anything.
 
+## Sound
+
+All sound is made up in code (`Scripts/Sound`); there are no sound files. The recipes come from the Short Drive game, retuned for 250 km/h.
+
+- The engine follows the six-speed gearbox: revs climb in each gear and dip at each change, and it growls when the pedal is down
+- Wind and wet-road hiss grow with speed, and at the top the wind is most of what you hear. The cockpit camera hears more engine and less wind
+- Passing a car whooshes, panned to its side and louder the closer and faster the pass
+- A bump crashes, harder for a harder hit. Scraping the barrier scrapes, and hard braking or swerving at speed squeals
+- Countdown beeps, chimes that climb a scale with each call in a Close calls chain, a low blip when the chain breaks, a rising run of notes for a new best, and menu ticks
+
+Nothing is played below about 150 Hz, because a phone's speaker only rattles trying. The drive check writes every clip to `sounds/` in its output folder, to listen to.
+
 ## Controls
 
 | Action | Keyboard | Gamepad | Touch |

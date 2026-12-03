@@ -34,6 +34,8 @@ namespace CarGame.Core
 
         /// <summary>Bumps so far, and the hardest one since it was last read, m/s.</summary>
         public int hits;
+        /// <summary>The speed of the latest bump, m/s.</summary>
+        public float lastHit;
         float impact;
         /// <summary>The player touched a car or a barrier in the last step, however lightly.</summary>
         public bool touched;
@@ -86,6 +88,7 @@ namespace CarGame.Core
         public void Hit(float speed)
         {
             hits++;
+            lastHit = speed;
             impact = Mathf.Max(impact, speed);
         }
 

@@ -30,6 +30,8 @@ namespace CarGame.UI
         /// <summary>Told when a mode is picked or retried, and when the player goes back to the main menu.</summary>
         public System.Action<GameMode> played;
         public System.Action left;
+        /// <summary>A row was moved to, and a row was chosen; for the sound.</summary>
+        public System.Action moved, chosen;
 
         readonly List<Item> items = new List<Item>();
         Rect panel;
@@ -177,7 +179,11 @@ namespace CarGame.UI
                 if ((at - lastMouse).sqrMagnitude > 1)
                 {
                     var over = Under(at);
-                    if (over >= 0) selected = over;
+                    if (over >= 0 && over != selected)
+                    {
+                        selected = over;
+                        moved?.Invoke();
+                    }
                 }
                 lastMouse = at;
                 if (mouse.leftButton.wasPressedThisFrame && Press(at)) return;
@@ -204,7 +210,14 @@ namespace CarGame.UI
                           (OnStartScreen && pad.startButton.wasPressedThisFrame);
             }
             selected = (selected + move + items.Count) % items.Count;
-            if (choose) items[selected].act();
+            if (move != 0) moved?.Invoke();
+            if (choose) Choose(selected);
+        }
+
+        void Choose(int at)
+        {
+            chosen?.Invoke();
+            items[at].act();
         }
 
         int Under(Vector2 screen) =>
@@ -215,7 +228,7 @@ namespace CarGame.UI
             var at = Under(screen);
             if (at < 0) return false;
             selected = at;
-            items[at].act();
+            Choose(at);
             return true;
         }
 

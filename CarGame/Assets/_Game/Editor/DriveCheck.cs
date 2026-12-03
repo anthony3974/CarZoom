@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using CarGame.Core;
 using CarGame.Rendering;
+using CarGame.Sound;
 using CarGame.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -175,6 +176,8 @@ namespace CarGame.EditorTools
             while (menus.MoveNext() && menus.Current == null) yield return null;
             game.autopilot = TrafficMeasure.Weaver;
             var begin = game.World.player.s;
+            var sound = game.GetComponent<CarAudio>();
+            var heard = new Heard { world = game.World, hits = game.World.hits, crashes = sound.Crashes, whooshes = sound.Whooshes };
 
             foreach (var mode in new[] { CameraMode.Chase, CameraMode.Cockpit })
             {
@@ -189,6 +192,7 @@ namespace CarGame.EditorTools
                 while (w.MoveNext())
                 {
                     var t = Time.time - from;
+                    heard.Sample(sound, game.World.player.v);
                     if (t > 3 + shots * 6 && shots < 5)
                     {
                         Shot(game, $"{label}_{shots++}");
@@ -207,6 +211,7 @@ namespace CarGame.EditorTools
                 }
                 lines.Add($"INFO  {label}: {Cost(game)}, bumps {game.World.hits - hits}");
             }
+            Sounds(game, sound, heard);
             var travelled = game.World.player.s - begin;
             Check("the scripted driver gets along the road", travelled > 1500, $"{travelled:F0} m in a minute");
             var placed = true;
@@ -223,6 +228,81 @@ namespace CarGame.EditorTools
             while (seam.MoveNext()) yield return null;
             var scored = ScoredRuns(game);
             while (scored.MoveNext()) yield return null;
+        }
+
+        /// <summary>What the sound did over a drive: how far the engine and wind moved with the speed.</summary>
+        class Heard
+        {
+            public DriveWorld world;
+            public int hits, crashes, whooshes;
+            public float slowPitch = 99, fastPitch, slowWind = 99, fastWind, fastSpeed, slowSpeed = 99, loudest, lowest = 99, highest;
+
+            public void Sample(CarAudio sound, float speed)
+            {
+                lowest = Mathf.Min(lowest, sound.EnginePitch);
+                highest = Mathf.Max(highest, sound.EnginePitch);
+                loudest = Mathf.Max(loudest, sound.EngineVolume + sound.WindVolume + sound.TyreVolume);
+                if (speed < slowSpeed) { slowSpeed = speed; slowPitch = sound.EnginePitch; slowWind = sound.WindVolume; }
+                if (speed > fastSpeed) { fastSpeed = speed; fastPitch = sound.EnginePitch; fastWind = sound.WindVolume; }
+            }
+        }
+
+        /// <summary>
+        /// The sound is made up in code, so the checks are on its numbers: every clip is clean and loops
+        /// without a click, the engine and the wind rise with the speed, passes and bumps are each heard.
+        /// The clips are also written out as .wav files, to listen to.
+        /// </summary>
+        static void Sounds(DrivingGame game, CarAudio sound, Heard heard)
+        {
+            Check("there is a listener for the sound", Object.FindFirstObjectByType<AudioListener>() != null, "");
+            var folder = Path.Combine(output, "sounds");
+            Directory.CreateDirectory(folder);
+            var clean = true;
+            var report = "";
+            foreach (var (clip, loops) in sound.Clips())
+            {
+                var data = new float[clip.samples];
+                clip.GetData(data, 0);
+                var peak = data.Max(d => Mathf.Abs(d));
+                var rms = Mathf.Sqrt(data.Sum(d => d * d) / data.Length);
+                var seam = Mathf.Abs(data[0] - data[data.Length - 1]);
+                // Neighbouring samples of a smooth loop are close: a seam is judged against the loop's own steps.
+                var step = 0f;
+                for (var i = 1; i < data.Length; i++) step = Mathf.Max(step, Mathf.Abs(data[i] - data[i - 1]));
+                var ok = !data.Any(d => float.IsNaN(d) || float.IsInfinity(d)) && peak <= 1 && peak > 0.05f && rms > 0.01f &&
+                         (!loops || seam <= Mathf.Max(0.15f, step * 1.2f));
+                clean &= ok;
+                if (!ok) report += $" {clip.name} (peak {peak:F2}, rms {rms:F3}, seam {seam:F2})";
+                WriteWave(Path.Combine(folder, clip.name + ".wav"), data);
+            }
+            Check("every sound is clean and the loops have no seam", clean, report.Length == 0 ? "all clips" : report);
+            // Six gears: the note climbs through each and drops back at the change, so the speed alone does not set it.
+            Check("the engine's note sweeps the range of the revs", heard.lowest >= 0.9f && heard.highest <= 3.2f && heard.highest > 2.3f && heard.highest > heard.lowest * 1.4f,
+                $"pitch {heard.lowest:F2} to {heard.highest:F2}; {heard.slowPitch:F2} at {heard.slowSpeed * 3.6f:F0} km/h, {heard.fastPitch:F2} at {heard.fastSpeed * 3.6f:F0} km/h");
+            Check("the wind rises with the speed", heard.fastWind > heard.slowWind * 1.5f && heard.fastWind > 0.1f,
+                $"{heard.slowWind:F2} then {heard.fastWind:F2}");
+            Check("the whole mix stays clear of clipping", heard.loudest < 1.2f, $"{heard.loudest:F2}");
+            Check("passing cars are heard", sound.Whooshes - heard.whooshes >= 3, $"{sound.Whooshes - heard.whooshes} passes");
+            var bumps = game.World == heard.world ? game.World.hits - heard.hits : -1;
+            Check("every bump is heard", bumps >= 0 && sound.Crashes - heard.crashes == bumps, $"{sound.Crashes - heard.crashes} crashes for {bumps} bumps");
+        }
+
+        static void WriteWave(string path, float[] data)
+        {
+            using var file = new BinaryWriter(File.Create(path));
+            file.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
+            file.Write(36 + data.Length * 2);
+            file.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+            file.Write(16);
+            file.Write((short)1);
+            file.Write((short)1);
+            file.Write(Synth.Rate);
+            file.Write(Synth.Rate * 2);
+            file.Write((short)2);
+            file.Write((short)16);
+            file.Write(System.Text.Encoding.ASCII.GetBytes("data"));
+            file.Write(data.Length * 2);
+            foreach (var sample in data) file.Write((short)(Mathf.Clamp(sample, -1, 1) * 32767));
         }
 
         /// <summary>
