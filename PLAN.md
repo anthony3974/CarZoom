@@ -1,6 +1,6 @@
 # car-game PLAN
 
-Status: **APPROVED with changes, 2026-11-27.** Phase 1: **signed off 2026-11-27.** Phase 2: first slice (peaceful drive) built and released as 0.2.0; row traffic and menus in 0.3.0. All planned game modes released by 0.7.0 and playtested. Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
+Status: **APPROVED with changes, 2026-11-27.** Phase 1: **signed off 2026-11-27.** Phase 2: first slice (peaceful drive) built and released as 0.2.0; row traffic and menus in 0.3.0. All planned game modes released by 0.7.0 and playtested; sound in 0.8.0. Resume at "Next session" below. Visual reference: [VISUAL_TARGET.md](VISUAL_TARGET.md).
 
 ## 0. Machine report
 
